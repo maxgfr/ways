@@ -8,7 +8,7 @@ import { details, findOsm, type PlaceDetails } from "../../geo/geocode";
 import { distance } from "../../geo/polyline";
 import { formatDistance, t } from "../../i18n";
 import type { Point } from "../../providers/types";
-import { isSaved, save, unsave } from "../../store/store";
+import { isSaved, save, storageError, unsave } from "../../store/store";
 import { Icon } from "../../ui/icons";
 import { ScreenHead, shareLink } from "../../ui/ui";
 import { directionsTo } from "../nav";
@@ -28,36 +28,39 @@ export function PlaceActions({
   const kept = isSaved(point);
   const [name] = labelParts(point.name);
   return (
-    <div class="actions">
-      <button type="button" class="btn primary" onClick={() => directionsTo(point)}>
-        <Icon name="directions" size={18} />
-        {t("action.directions")}
-      </button>
-      <button
-        type="button"
-        class="btn"
-        aria-pressed={kept}
-        onClick={() => (kept ? unsave(point) : save(kind, point, osm))}
-      >
-        <Icon name={kept ? "check" : "save"} size={18} />
-        {kept ? t("action.saved") : t("action.save")}
-      </button>
-      <button
-        type="button"
-        class="btn"
-        onClick={() => {
-          const link = new URL(location.href);
-          link.hash =
-            kind === "stop"
-              ? href({ name: "stop", point })
-              : href({ name: "place", point, ...(osm ? { osm } : {}) });
-          void shareLink(name || "ways", link.href);
-        }}
-      >
-        <Icon name="share" size={18} />
-        {t("action.share")}
-      </button>
-    </div>
+    <>
+      <div class="actions">
+        <button type="button" class="btn primary" onClick={() => directionsTo(point)}>
+          <Icon name="directions" size={18} />
+          {t("action.directions")}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          aria-pressed={kept}
+          onClick={() => (kept ? unsave(point) : save(kind, point, osm))}
+        >
+          <Icon name={kept ? "check" : "save"} size={18} />
+          {kept ? t("action.saved") : t("action.save")}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          onClick={() => {
+            const link = new URL(location.href);
+            link.hash =
+              kind === "stop"
+                ? href({ name: "stop", point })
+                : href({ name: "place", point, ...(osm ? { osm } : {}) });
+            void shareLink(name || "ways", link.href);
+          }}
+        >
+          <Icon name="share" size={18} />
+          {t("action.share")}
+        </button>
+      </div>
+      {storageError.value && <p class="notice">{t("store.error")}</p>}
+    </>
   );
 }
 

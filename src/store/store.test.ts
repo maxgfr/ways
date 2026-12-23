@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applied,
+  type Change,
   emptyDoc,
   MAX_RECENTS,
+  parseChanges,
   parseDoc,
   samePlace,
   withoutSaved,
   withRecent,
+  withRestored,
   withSaved,
 } from "./store";
 
@@ -47,6 +51,13 @@ describe("saved", () => {
     expect(d.saved).toHaveLength(1);
     expect(withoutSaved(d, a).saved).toHaveLength(0);
   });
+
+  test("what is put back takes its place again, once", () => {
+    const entry = { id: "1", kind: "place", point: a, savedAt: 1 } as const;
+    const d = withSaved(emptyDoc(), { id: "2", kind: "place", point: b, savedAt: 2 });
+    const back = withRestored(withRestored(d, entry), entry);
+    expect(back.saved.map((s) => s.id)).toEqual(["2", "1"]);
+  });
 });
 
 describe("parseDoc", () => {
@@ -70,5 +81,27 @@ describe("parseDoc", () => {
   test("anything that is not a document is an empty one", () => {
     expect(parseDoc("nope")).toEqual(emptyDoc());
     expect(parseDoc(null)).toEqual(emptyDoc());
+  });
+});
+
+describe("changes a closing page leaves for the next one", () => {
+  const all: Change[] = [
+    { do: "save", entry: { id: "1", kind: "place", point: a, savedAt: 1 } },
+    { do: "save", entry: { id: "2", kind: "place", point: b, savedAt: 2 } },
+    { do: "remember", entry: { kind: "place", point: a, at: 1 } },
+    { do: "unsave", point: a },
+    { do: "forget", point: a },
+  ];
+
+  test("they come back from text whole, and what is malformed does not", () => {
+    const text = JSON.stringify([...all, { do: "save", entry: { id: "3" } }, { do: "x" }, null]);
+    expect(parseChanges(JSON.parse(text))).toEqual(all);
+    expect(parseChanges("nonsense")).toEqual([]);
+  });
+
+  test("written just before the page closed and applied again, they change nothing more", () => {
+    const once = all.reduce(applied, emptyDoc());
+    expect(once.saved.map((s) => s.id)).toEqual(["2"]);
+    expect(all.reduce(applied, once)).toEqual(once);
   });
 });
