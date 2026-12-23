@@ -92,7 +92,8 @@ function walkSpeed(req: PlanRequest): number {
 /**
  * One leg on foot or by bike between two points, starting at `start`. Follows
  * the streets when both ends are near one; otherwise the straight line, made
- * longer by the usual detour.
+ * longer by the usual detour. Null when a step-free way was asked for and the
+ * streets have none: a straight line would hide the stairs.
  */
 export function streetLeg(
   data: Pick<RegionData, "graph" | "index">,
@@ -101,7 +102,7 @@ export function streetLeg(
   mode: "walk" | "bike",
   start: number,
   req: PlanRequest,
-): Leg {
+): Leg | null {
   const speed = mode === "walk" ? walkSpeed(req) : BIKE_SPEED;
   const a = nearestNode(data.graph, data.index, from.lat, from.lng, mode);
   const b = nearestNode(data.graph, data.index, to.lat, to.lng, mode);
@@ -112,6 +113,7 @@ export function streetLeg(
           ...(req.stepFree ? { stepFree: true } : {}),
         })
       : null;
+  if (req.stepFree && !found && a !== -1 && b !== -1) return null;
   const ends: [number, number][] = [
     [from.lng, from.lat],
     [to.lng, to.lat],
@@ -157,8 +159,9 @@ export function streetLeg(
 export function planStreet(data: RegionData, req: PlanRequest, now: number): Itinerary[] {
   const mode = req.mode === "bike" ? "bike" : "walk";
   let leg = streetLeg(data, req.from, req.to, mode, req.time ?? now, req);
-  if (req.arriveBy && req.time !== undefined)
+  if (leg && req.arriveBy && req.time !== undefined)
     leg = streetLeg(data, req.from, req.to, mode, req.time - leg.duration * 1000, req);
+  if (!leg) return [];
   return [
     {
       id: `device:${mode}:${leg.start}`,
@@ -205,13 +208,41 @@ export function stopsNear(stops: StopsIndex, at: Point, speed: number, max: numb
     }));
 }
 
+type Ride = Extract<TransitRoute["legs"][number], { route: unknown }>;
+
+/** A walk as the streets have it, and the whole minutes it takes out of the timetable. */
+interface Walk {
+  walk: Leg;
+  minutes: number;
+}
+
 interface Candidate {
-  route: TransitRoute;
-  access: Near;
-  egressMinutes: number;
+  /** The rides, with the walks before, between and after them, in order. */
+  parts: (Ride | Walk)[];
   /** Minutes of the service day: leaving the origin, reaching the destination. */
   leave: number;
   arrive: number;
+}
+
+/** A shorter walk is not worth a leg: one is at the stop already. In metres. */
+const AT_THE_STOP = 15;
+
+/**
+ * When to leave for the first ride and when the destination is reached. Null when the trip cannot
+ * be made: nothing is ridden, or a walk ends after the ride it leads to has left.
+ */
+function timed(parts: Candidate["parts"]): Candidate | null {
+  const first = parts.findIndex((p) => "route" in p);
+  if (first === -1) return null;
+  let leave = (parts[first] as Ride).departureTime;
+  for (const before of parts.slice(0, first)) leave -= (before as Walk).minutes;
+  let arrive = leave;
+  for (const p of parts) {
+    if (!("route" in p)) arrive += p.minutes;
+    else if (p.departureTime < arrive) return null;
+    else arrive = p.arrivalTime;
+  }
+  return { parts, leave, arrive };
 }
 
 /** Keeps the trips no other trip beats: one that leaves no earlier and arrives no later. */
@@ -232,16 +263,10 @@ function stopPoint(stop: Stop): Point {
   return { lat: stop.lat ?? 0, lng: stop.lon ?? 0, name: stop.name };
 }
 
-function toItinerary(data: RegionData, c: Candidate, date: string, req: PlanRequest): Itinerary {
+function toItinerary(data: RegionData, c: Candidate, date: string): Itinerary {
   const at = (minutes: number) => fromServiceTime(date, minutes, data.timezone);
   const legs: Leg[] = [];
-  const first = c.route.legs[0];
-  const last = c.route.legs[c.route.legs.length - 1];
-  if (first) {
-    const walk = streetLeg(data, req.from, stopPoint(first.from), "walk", at(c.leave), req);
-    if (walk.distance !== undefined && walk.distance > 15) legs.push(walk);
-  }
-  for (const leg of c.route.legs) {
+  for (const leg of c.parts) {
     if ("route" in leg) {
       const start = at(leg.departureTime);
       const end = at(leg.arrivalTime);
@@ -280,26 +305,20 @@ function toItinerary(data: RegionData, c: Candidate, date: string, req: PlanRequ
         steps: [],
         alerts: [],
       });
-    } else {
-      // A change on foot between two stops: it starts when the ride before it ends.
-      const previous = legs[legs.length - 1];
-      const from = stopPoint(leg.from);
-      const to = stopPoint(leg.to);
-      if (distance([from.lng, from.lat], [to.lng, to.lat]) < 20) continue;
-      legs.push(streetLeg(data, from, to, "walk", previous?.end ?? at(c.leave), req));
+    } else if (leg.minutes > 0) {
+      // The first walk ends in time for the ride; any other starts when the ride before it ends.
+      const start = legs[legs.length - 1]?.end ?? at(c.leave);
+      const end = start + leg.walk.duration * 1000;
+      legs.push({
+        ...leg.walk,
+        from: { ...leg.walk.from, departure: start },
+        to: { ...leg.walk.to, arrival: end },
+        start,
+        end,
+        scheduledStart: start,
+        scheduledEnd: end,
+      });
     }
-  }
-  if (last) {
-    const previous = legs[legs.length - 1];
-    const walk = streetLeg(
-      data,
-      stopPoint(last.to),
-      req.to,
-      "walk",
-      previous?.end ?? at(c.arrive),
-      req,
-    );
-    if (walk.distance !== undefined && walk.distance > 15) legs.push(walk);
   }
   const start = legs[0]?.start ?? at(c.leave);
   const end = legs[legs.length - 1]?.end ?? at(c.arrive);
@@ -322,34 +341,78 @@ function toItinerary(data: RegionData, c: Candidate, date: string, req: PlanRequ
  */
 export function planTransit(data: RegionData, req: PlanRequest, now: number): Itinerary[] {
   const speed = walkSpeed(req);
-  const asked = req.time ?? now;
+  const wanted = req.time ?? now;
+  // Timetables count whole minutes: a ride at 08:00 has left at 08:00:40.
+  const asked = req.arriveBy ? wanted : Math.ceil(wanted / 60_000) * 60_000;
   const today = toServiceTime(asked, data.timezone);
   // A trip asked for in the small hours may still be on yesterday's timetable, past 24:00.
   const dates = today.minutes < 4 * 60 ? [addDays(today.date, -1), today.date] : [today.date];
-  const days = dates.map((date) => ({
-    date,
-    minutes: toServiceMinutes(date, asked, data.timezone),
-  }));
 
-  const origins = stopsNear(data.stops, req.from, speed, 6);
-  const ends = stopsNear(data.stops, req.to, speed, 8);
-  if (origins.length === 0 || ends.length === 0) return [];
-  const egress = new Map(ends.map((e) => [e.stop.id, e.minutes]));
-  const targets = new Set(ends.map((e) => e.stop.id));
+  const walkBetween = (from: Point, to: Point): Walk | null => {
+    const walk = streetLeg(data, from, to, "walk", 0, req);
+    if (!walk) return null;
+    const minutes = (walk.distance ?? 0) > AT_THE_STOP ? Math.ceil(walk.duration / 60) : 0;
+    return { walk, minutes };
+  };
+  // A stop near as the crow flies may be a long way round, or up a flight of stairs.
+  const access: { stop: Stop; walk: Walk }[] = [];
+  for (const { stop } of stopsNear(data.stops, req.from, speed, 6)) {
+    const walk = access.length < 4 ? walkBetween(req.from, stopPoint(stop)) : null;
+    if (walk) access.push({ stop, walk });
+  }
+  const egress = new Map<Stop["id"], Walk>();
+  for (const { stop } of stopsNear(data.stops, req.to, speed, 8)) {
+    const walk = walkBetween(stopPoint(stop), req.to);
+    if (walk) egress.set(stop.id, walk);
+  }
+  if (access.length === 0 || egress.size === 0) return [];
+  const targets = new Set(egress.keys());
 
-  for (const day of days) {
-    const router = data.router(day.date);
+  const changes = new Map<string, Walk | null>();
+  /** The change on foot between two stops; undefined when they are one place. */
+  const change = (from: Stop, to: Stop): Walk | null | undefined => {
+    const a = stopPoint(from);
+    const b = stopPoint(to);
+    if (distance([a.lng, a.lat], [b.lng, b.lat]) < 20) return undefined;
+    const key = `${from.id} ${to.id}`;
+    let walk = changes.get(key);
+    if (walk === undefined) {
+      walk = walkBetween(a, b);
+      changes.set(key, walk);
+    }
+    return walk;
+  };
+  /** The whole trip around a route of the timetable, or null when it cannot be made. */
+  const complete = (route: TransitRoute, first: Walk): Candidate | null => {
+    const parts: Candidate["parts"] = [first];
+    for (const leg of route.legs) {
+      if ("route" in leg) {
+        parts.push(leg);
+        continue;
+      }
+      const walk = change(leg.from, leg.to);
+      if (walk === null) return null;
+      if (walk) parts.push(walk);
+    }
+    const last = route.legs[route.legs.length - 1];
+    const end = last && egress.get(last.to.id);
+    return end ? timed([...parts, end]) : null;
+  };
+
+  for (const date of dates) {
+    const router = data.router(date);
     if (!router) continue;
-    const from = req.arriveBy ? day.minutes - 150 : day.minutes;
-    const until = req.arriveBy ? day.minutes : day.minutes + WINDOW_MIN;
+    const minutes = toServiceMinutes(date, asked, data.timezone);
+    const from = req.arriveBy ? minutes - 150 : minutes;
+    const until = req.arriveBy ? minutes : minutes + WINDOW_MIN;
     const found: Candidate[] = [];
-    for (const access of origins.slice(0, 4)) {
+    for (const { stop, walk } of access) {
       const query = new RangeQuery.Builder()
-        .from(access.stop.id)
+        .from(stop.id)
         .to(targets)
         // The window opens just before: a ride leaving at the very minute asked for counts.
-        .departureTime(Math.max(0, from + access.minutes - 1))
-        .lastDepartureTime(until + access.minutes)
+        .departureTime(Math.max(0, from + walk.minutes - 1))
+        .lastDepartureTime(until + walk.minutes)
         .maxTransfers(4)
         .build();
       let result: ReturnType<Router["rangeRoute"]>;
@@ -359,25 +422,17 @@ export function planTransit(data: RegionData, req: PlanRequest, now: number): It
         continue;
       }
       for (const route of result.routes()) {
-        const last = route.legs[route.legs.length - 1];
-        if (!last || !route.legs.some((l) => "route" in l)) continue;
-        const egressMinutes = egress.get(last.to.id) ?? 0;
-        const arrive = route.arrivalTime() + egressMinutes;
-        if (req.arriveBy && arrive > day.minutes) continue;
-        found.push({
-          route,
-          access,
-          egressMinutes,
-          leave: route.departureTime() - access.minutes,
-          arrive,
-        });
+        const trip = complete(route, walk);
+        if (!trip) continue;
+        if (req.arriveBy ? trip.arrive > minutes : trip.leave < minutes) continue;
+        found.push(trip);
       }
     }
     if (found.length === 0) continue;
     const best = pareto(found).sort((a, b) =>
       req.arriveBy ? b.leave - a.leave : a.arrive - b.arrive || b.leave - a.leave,
     );
-    return best.slice(0, 5).map((c) => toItinerary(data, c, day.date, req));
+    return best.slice(0, 5).map((c) => toItinerary(data, c, date));
   }
   return [];
 }

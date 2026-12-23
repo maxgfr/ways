@@ -11,7 +11,8 @@ import { pareto, plan, type RegionData, stopsNear } from "../src/local/plan";
 import { fromServiceTime, toServiceTime } from "../src/local/time";
 import type { PlanRequest } from "../src/providers/types";
 import type { Published } from "./build";
-import { buildFixture, PLACES, TESTVILLE } from "./fixture";
+import { buildFixture, PLACES, STREETS, TESTVILLE } from "./fixture";
+import { buildGraph, type OsmElement } from "./osm";
 
 /** A Tuesday at 08:00 in Testville. */
 const NOW = fromServiceTime("2026-11-17", 8 * 60, "Europe/Paris");
@@ -51,6 +52,24 @@ const req = (over: Partial<PlanRequest> = {}): PlanRequest => ({
   mode: "transit",
   ...over,
 });
+/** Testville with a house beside Gare, reached from there by the given way only. */
+const HOUSE = { lat: 48.0, lng: -1.0214, name: "House" };
+const withHouse = (highway: "steps" | "footway", around: OsmElement[] = []): RegionData => {
+  const graph = buildGraph([
+    ...STREETS,
+    { type: "node", id: 20, lat: HOUSE.lat, lon: HOUSE.lng },
+    ...around,
+    {
+      type: "way",
+      id: 21,
+      nodes: [1, ...around.map((el) => (el as { id: number }).id), 20],
+      tags: { highway },
+    },
+  ]);
+  return { ...data, graph, index: indexGraph(graph) };
+};
+/** The way round is 2.2 km, where the straight line is 105 m. */
+const farRound = () => withHouse("footway", [{ type: "node", id: 22, lat: 48.01, lon: -1.0214 }]);
 const clock = (ms: number) => toServiceTime(ms, "Europe/Paris").minutes;
 
 describe("the region files", () => {
@@ -133,6 +152,64 @@ describe("planTransit", () => {
     expect(first?.end).toBeLessThanOrEqual(by);
   });
 
+  test("a ride is only offered when the walk to it, as the streets go, ends before it leaves", () => {
+    const list = plan(farRound(), req({ from: HOUSE }), NOW);
+    // 27 minutes on foot: the 08:30 bus, not the 08:10 one.
+    expect(clock(list[0]?.legs[1]?.start ?? 0)).toBe(8 * 60 + 30);
+    for (const it of list) {
+      expect(it.start).toBeGreaterThanOrEqual(NOW);
+      it.legs.slice(1).forEach((leg, i) => {
+        expect(leg.start).toBeGreaterThanOrEqual(it.legs[i]?.end ?? Infinity);
+      });
+    }
+  });
+
+  test("arrive by: the walk from the last stop, as the streets go, is counted too", () => {
+    const by = fromServiceTime("2026-11-17", 9 * 60, "Europe/Paris");
+    const back = req({ from: PLACES.plage, to: HOUSE, time: by, arriveBy: true });
+    const list = plan(farRound(), back, NOW);
+    expect(list.length).toBeGreaterThan(0);
+    for (const it of list) expect(it.end).toBeLessThanOrEqual(by);
+  });
+
+  test("a ride that left within the minute asked for is gone", () => {
+    const [first] = plan(data, req(), NOW + 40_000);
+    expect(clock(first?.legs[0]?.start ?? 0)).toBe(8 * 60 + 10);
+  });
+
+  test("a change on foot longer than the time between two rides is not offered", () => {
+    const stop = (name: string) => data.stops.findStopsByName(name, 1)[0];
+    const ride = (from: string, to: string, departureTime: number, arrivalTime: number) => ({
+      from: stop(from),
+      to: stop(to),
+      route: { type: 4, name: "1" },
+      departureTime,
+      arrivalTime,
+    });
+    // From Marché to Mairie on foot: 750 m, nine minutes.
+    const planned = (tramAt: number) => {
+      const legs = [
+        ride("Gare", "Marché", 481, 484),
+        { from: stop("Marché"), to: stop("Mairie"), type: 0 },
+        ride("Mairie", "Plage", tramAt, tramAt + 8),
+      ];
+      const route = { legs, departureTime: () => 481, arrivalTime: () => tramAt + 8 };
+      const router = { rangeRoute: () => ({ routes: () => [route] }) } as unknown as Router;
+      return plan({ ...data, router: () => router }, req(), NOW);
+    };
+    expect(planned(489)).toEqual([]);
+    expect(planned(499)[0]?.legs.map((l) => l.kind)).toEqual(["transit", "walk", "transit"]);
+  });
+
+  test("a stop reached by stairs only is not offered to someone who asked for none", () => {
+    const stairs = withHouse("steps");
+    expect(plan(stairs, req({ from: HOUSE }), NOW).length).toBeGreaterThan(0);
+    expect(plan(stairs, req({ from: HOUSE, stepFree: true }), NOW)).toEqual([]);
+    expect(plan(stairs, req({ to: HOUSE, from: PLACES.plage, stepFree: true }), NOW)).toEqual([]);
+    const ramp = plan(withHouse("footway"), req({ from: HOUSE, stepFree: true }), NOW);
+    expect(ramp.length).toBeGreaterThan(0);
+  });
+
   test("a day the region does not cover, or a place with no stop near, is no trip", () => {
     const later = fromServiceTime("2027-03-01", 8 * 60, "Europe/Paris");
     expect(plan(data, req({ time: later }), NOW)).toEqual([]);
@@ -172,6 +249,15 @@ describe("planStreet", () => {
     const by = NOW + 3600_000;
     const [ride] = plan(data, req({ mode: "bike", time: by, arriveBy: true }), NOW);
     expect(ride?.end).toBe(by);
+  });
+
+  test("a step-free walk where stairs are the only way is no trip, not a straight line", () => {
+    const stairs = withHouse("steps");
+    const walk = req({ mode: "walk", from: HOUSE, to: PLACES.marche });
+    expect(plan(stairs, walk, NOW)[0]?.legs[0]?.steps.length).toBeGreaterThan(0);
+    expect(plan(stairs, { ...walk, stepFree: true }, NOW)).toEqual([]);
+    const ramp = plan(withHouse("footway"), { ...walk, stepFree: true }, NOW);
+    expect(ramp[0]?.legs[0]?.steps.length).toBeGreaterThan(0);
   });
 
   test("far from any street, the straight line stands in", () => {
