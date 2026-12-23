@@ -70,6 +70,7 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      - run: bun run typecheck
       - run: bun run test
       - run: bun run build
       - name: Add the offline data from the release, under /ways/data/
