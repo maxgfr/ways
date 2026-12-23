@@ -55,6 +55,84 @@ describe("build", () => {
     expect(await open()).toBe("kept page");
   });
 
+  /** Runs the service worker's code against a Cache Storage in memory. */
+  function runWorker(version: string, kept: string[]) {
+    const store = new Map(kept.map((k) => [k, [] as { url: string; cache?: string }[]]));
+    const on: Record<string, (e: unknown) => void> = {};
+    const caches = {
+      open: async (name: string) => {
+        if (!store.has(name)) store.set(name, []);
+        return {
+          addAll: async (all: { url: string; cache?: string }[]) => {
+            store.get(name)?.push(...all);
+          },
+        };
+      },
+      keys: async () => [...store.keys()],
+      delete: async (name: string) => store.delete(name),
+    };
+    const self = {
+      addEventListener: (type: string, f: (e: unknown) => void) => {
+        on[type] = f;
+      },
+      skipWaiting: async () => {},
+      clients: { claim: async () => {}, matchAll: async () => [] },
+    };
+    class FakeRequest {
+      cache: string | undefined;
+      constructor(
+        readonly url: string,
+        init?: { cache?: string },
+      ) {
+        this.cache = init?.cache;
+      }
+    }
+    new Function("self", "caches", "Request", serviceWorker(["assets/a.js"], version))(
+      self,
+      caches,
+      FakeRequest,
+    );
+    const fire = async (type: string) => {
+      let done: Promise<unknown> = Promise.resolve();
+      on[type]?.({
+        waitUntil: (p: Promise<unknown>) => {
+          done = p;
+        },
+      });
+      await done;
+    };
+    return { store, fire };
+  }
+
+  test("a new version is fetched past the browser's cache, which may still hold the old page", async () => {
+    const { store, fire } = runWorker("new", []);
+    await fire("install");
+    const got = store.get("ways-new") ?? [];
+    expect(got.map((r) => r.url)).toEqual(["./", "./assets/a.js"]);
+    expect(got.every((r) => r.cache === "reload")).toBe(true);
+  });
+
+  test("the version before stays for the pages open on it; other sites' caches are left alone", async () => {
+    const { store, fire } = runWorker("new", [
+      "spots-1",
+      "ways-older",
+      "ways-old",
+      "ways-tiles",
+      "ways-tiles-kept",
+      "ways-packs",
+    ]);
+    await fire("install");
+    await fire("activate");
+    expect([...store.keys()]).toEqual([
+      "spots-1",
+      "ways-old",
+      "ways-tiles",
+      "ways-tiles-kept",
+      "ways-packs",
+      "ways-new",
+    ]);
+  });
+
   test("fonts are served from the site", () => {
     expect(fontsCss()).toContain('url("./fonts/');
     expect(fontsCss()).not.toContain("http");

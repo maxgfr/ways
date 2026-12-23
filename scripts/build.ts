@@ -131,13 +131,16 @@ const KEPT = "ways-tiles-kept";
 const PACKS = "ways-packs";
 const MAX_TILES = 4000;
 const FILES = ${JSON.stringify(["./", ...files.map((f) => `./${f}`)])};
+// Straight from the network: the browser's own cache may still hold the last version's page, whose
+// scripts are gone, for ten minutes after a release.
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("ways-") && k !== CACHE && k !== TILES && k !== KEPT && k !== PACKS).map((k) => caches.delete(k))))
+      // The version before stays, for the pages still open on it: they load some scripts late.
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("ways-") && k !== CACHE && k !== TILES && k !== KEPT && k !== PACKS).slice(0, -1).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -193,7 +196,10 @@ self.addEventListener("fetch", (e) => {
   }
   // Only ways' own cache: every page of maxgfr.github.io shares this origin's Cache Storage.
   e.respondWith(
-    caches.match(e.request, { cacheName: CACHE, ignoreSearch: true }).then((hit) => hit || fetch(e.request)),
+    caches.match(e.request, { cacheName: CACHE, ignoreSearch: true })
+      // A script of the version before, whose name carries its content.
+      .then((hit) => hit || (url.pathname.includes("/assets/") ? caches.match(e.request) : undefined))
+      .then((hit) => hit || fetch(e.request)),
   );
 });
 // "Keep this area offline": the page sends tile URLs, the worker stores them and reports progress.
