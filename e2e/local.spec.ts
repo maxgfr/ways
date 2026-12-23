@@ -129,6 +129,20 @@ test("in Auto, the device answers when the services do not", async ({ page }) =>
   await expect(page.getByText("Computed on this device. Nothing was sent.")).toBeVisible();
 });
 
+test("in Local, a trip still open after a reload is computed again", async ({ page }) => {
+  await setUp(page, { autoRegions: false, view: { lng: -1.01, lat: 48.01, zoom: 13 } });
+  await fakeServices(page);
+  await page.goto("./#/settings");
+  await page.getByRole("button", { name: "Download the area on screen" }).click();
+  await expect(page.locator(".region", { hasText: "Testville" })).toBeVisible();
+  await page.getByRole("button", { name: "Local", exact: true }).click();
+  await page.goto(`./#/dir/${GARE}/${PLAGE}/bike`);
+  await expect(page.locator(".itinerary").first()).toContainText("2.7 km");
+
+  await page.reload();
+  await expect(page.locator(".itinerary").first()).toContainText("2.7 km");
+});
+
 test("offline data survives a reload", async ({ page }) => {
   await fakeServices(page);
   await page.goto(`./#/place/${PLAGE}`);

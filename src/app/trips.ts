@@ -119,11 +119,15 @@ function refresh(): void {
     });
 }
 
-if (typeof window !== "undefined") {
+/**
+ * Starts asking for the trips of the directions screen, now and at each change. Called once the
+ * routing on the device is in place: the page may open on a trip. Returns how to stop.
+ */
+export function startTrips(): () => void {
   // Moving along the street must not ask for the same trip again: once a trip from
   // "where I am" is shown, it stays until the user asks for another.
   let lastEnds = "";
-  effect(() => {
+  return effect(() => {
     const r = route.value;
     // Subscribed so a change of time, engine or preference asks again.
     when.value;
