@@ -129,6 +129,45 @@ test("recents can be removed one by one, cleared, or not kept at all", async ({ 
   await expect(page.getByRole("heading", { name: "Recent" })).toHaveCount(0);
 });
 
+test("cleared recents are not brought back by what a closed tab had left to write", async ({
+  page,
+}) => {
+  await fakeServices(page);
+  await page.goto("./");
+  const search = page.getByPlaceholder("Search a place or a stop");
+  await search.fill("republique");
+  await page.getByRole("button", { name: /République Rennes/ }).click();
+  await expect(page.getByRole("heading", { name: "République" })).toBeVisible();
+  await page.goBack();
+  const lookedUpAt = await page.evaluate(() => Date.now());
+  const recent = page.locator("section:has(> .section-head)", {
+    has: page.getByRole("heading", { name: "Recent" }),
+  });
+  await recent.getByRole("button", { name: "Clear" }).click();
+  await expect(recent).toHaveCount(0);
+
+  // Another tab, closed before its last changes were written: a place opened, another saved.
+  await page.evaluate((at) => {
+    const point = { lat: 48.11, lng: -1.68, name: "Opened before" };
+    const entry = {
+      id: "1",
+      kind: "place",
+      point: { ...point, name: "Saved before" },
+      savedAt: at,
+    };
+    localStorage.setItem(
+      "ways:waiting",
+      JSON.stringify([
+        { do: "remember", entry: { kind: "place", point, at } },
+        { do: "save", entry },
+      ]),
+    );
+  }, lookedUpAt);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Saved before/ })).toBeVisible();
+  await expect(recent).toHaveCount(0);
+});
+
 test("directions by transit: the list, then the trip leg by leg", async ({ page }) => {
   const fakes = await fakeServices(page);
   await page.goto(`./#/dir/${GARE}/${KENNEDY}/transit`);

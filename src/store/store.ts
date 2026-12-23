@@ -30,6 +30,8 @@ export interface Doc {
   version: 1;
   saved: Saved[];
   recents: Recent[];
+  /** When the recents were last cleared: one looked up before that is not written again. */
+  cleared?: number;
 }
 
 const DB_NAME = "ways";
@@ -77,7 +79,12 @@ export function parseDoc(raw: unknown): Doc {
       Number.isFinite(x.at) &&
       (x.osm === undefined || typeof x.osm === "string"),
   );
-  return { version: 1, saved, recents: recents.slice(0, MAX_RECENTS) };
+  return {
+    version: 1,
+    saved,
+    recents: recents.slice(0, MAX_RECENTS),
+    ...(Number.isFinite(r.cleared) ? { cleared: r.cleared as number } : {}),
+  };
 }
 
 /** Two points are the same place when they share a stop, or sit within a few metres. */
@@ -140,7 +147,8 @@ export type Change =
   | { do: "unsave"; point: Point }
   | { do: "remember"; entry: Recent }
   | { do: "forget"; point: Point }
-  | { do: "forgetAll" };
+  /** Up to when; one left behind by an earlier version of the app does not say. */
+  | { do: "forgetAll"; at?: number };
 
 /** Applies a change. Applying it a second time changes nothing more. */
 export function applied(doc: Doc, change: Change): Doc {
@@ -152,11 +160,19 @@ export function applied(doc: Doc, change: Change): Doc {
     case "unsave":
       return withoutSaved(doc, change.point);
     case "remember":
-      return withRecent(doc, change.entry);
+      // Another tab, or one closed since, may only get to write it after the recents were cleared.
+      return change.entry.at <= (doc.cleared ?? -Infinity) ? doc : withRecent(doc, change.entry);
     case "forget":
       return { ...doc, recents: doc.recents.filter((r) => !samePlace(r.point, change.point)) };
-    case "forgetAll":
-      return { ...doc, recents: [] };
+    case "forgetAll": {
+      const { at } = change;
+      if (at === undefined) return { ...doc, recents: [] };
+      return {
+        ...doc,
+        recents: doc.recents.filter((r) => r.at > at),
+        cleared: Math.max(at, doc.cleared ?? at),
+      };
+    }
   }
 }
 
@@ -173,7 +189,7 @@ export function parseChanges(raw: unknown): Change[] {
       case "forget":
         return isPoint(c.point);
       default:
-        return c?.do === "forgetAll";
+        return c?.do === "forgetAll" && (c.at === undefined || Number.isFinite(c.at));
     }
   });
 }
@@ -186,7 +202,8 @@ function leftBehind(): Change[] {
     const raw = localStorage.getItem(WAITING_KEY);
     if (!raw) return [];
     localStorage.removeItem(WAITING_KEY);
-    return parseChanges(JSON.parse(raw));
+    // Recents may have been turned off since.
+    return parseChanges(JSON.parse(raw)).filter((c) => c.do !== "remember" || keepRecents.peek());
   } catch {
     return [];
   }
@@ -312,14 +329,24 @@ export function restore(entry: Saved): void {
 
 export function remember(kind: "place" | "stop", point: Point, osm?: string): void {
   if (!point.name || !keepRecents.peek()) return;
-  const entry: Recent = { kind, point, ...(osm ? { osm } : {}), at: Date.now() };
+  // Always after the last time they were cleared, even if the clock was put back since.
+  const at = Math.max(Date.now(), (doc.peek().cleared ?? 0) + 1);
+  const entry: Recent = { kind, point, ...(osm ? { osm } : {}), at };
   update({ do: "remember", entry });
 }
 
+/** Takes over what a closed page left behind, so that what is forgotten next stays forgotten. */
+function takeOver(): void {
+  pending = [...pending, ...leftBehind()];
+}
+
 export function forgetRecent(point: Point): void {
+  takeOver();
   update({ do: "forget", point });
 }
 
 export function forgetRecents(): void {
-  update({ do: "forgetAll" });
+  takeOver();
+  const at = Math.max(Date.now(), ...doc.peek().recents.map((r) => r.at));
+  update({ do: "forgetAll", at });
 }

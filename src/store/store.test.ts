@@ -91,10 +91,18 @@ describe("changes a closing page leaves for the next one", () => {
     { do: "remember", entry: { kind: "place", point: a, at: 1 } },
     { do: "unsave", point: a },
     { do: "forget", point: a },
+    { do: "forgetAll", at: 1 },
+    { do: "forgetAll" },
   ];
 
   test("they come back from text whole, and what is malformed does not", () => {
-    const text = JSON.stringify([...all, { do: "save", entry: { id: "3" } }, { do: "x" }, null]);
+    const text = JSON.stringify([
+      ...all,
+      { do: "save", entry: { id: "3" } },
+      { do: "forgetAll", at: "yesterday" },
+      { do: "x" },
+      null,
+    ]);
     expect(parseChanges(JSON.parse(text))).toEqual(all);
     expect(parseChanges("nonsense")).toEqual([]);
   });
@@ -103,5 +111,19 @@ describe("changes a closing page leaves for the next one", () => {
     const once = all.reduce(applied, emptyDoc());
     expect(once.saved.map((s) => s.id)).toEqual(["2"]);
     expect(all.reduce(applied, once)).toEqual(once);
+  });
+
+  test("a place looked up before the recents were cleared does not come back after", () => {
+    const old: Change = { do: "remember", entry: { kind: "place", point: a, at: 3 } };
+    const cleared = applied(applied(emptyDoc(), old), { do: "forgetAll", at: 5 });
+    expect(cleared.recents).toEqual([]);
+    expect(applied(cleared, old).recents).toEqual([]);
+    // Nor from what is stored, read back by another page.
+    const read = parseDoc(JSON.parse(JSON.stringify(cleared)));
+    expect(applied(read, old).recents).toEqual([]);
+    // What is looked up afterwards is kept, even when the clearing is written once more.
+    const next: Change = { do: "remember", entry: { kind: "place", point: b, at: 6 } };
+    const kept = applied(applied(read, next), { do: "forgetAll", at: 5 });
+    expect(kept.recents.map((r) => r.point.name)).toEqual(["B"]);
   });
 });
