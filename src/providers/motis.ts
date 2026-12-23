@@ -10,6 +10,7 @@
  */
 
 import { endpoint, hostOf } from "../app/prefs";
+import { safeUrl } from "../geo/geocode";
 import { decodePolyline, distance } from "../geo/polyline";
 import { lang, type MessageKey, t } from "../i18n";
 import { getJson } from "./http";
@@ -161,7 +162,7 @@ function toAlerts(...sources: unknown[]): Alert[] {
       const key = `${title}\n${text}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const url = str(a.url);
+      const url = safeUrl(str(a.url));
       out.push({ title, text, ...(url ? { url } : {}) });
     }
   }

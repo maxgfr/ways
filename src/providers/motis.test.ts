@@ -119,6 +119,16 @@ describe("toItinerary", () => {
     expect(ride?.steps).toEqual([]);
   });
 
+  test("an alert's link is a web address or nothing", () => {
+    const links = ["javascript:alert(1)", "https://star.fr/works", "www.star.fr"].map((url, i) => {
+      const plan = structuredClone(raw) as unknown as { legs: { alerts?: unknown }[] };
+      const ride = plan.legs[1];
+      if (ride) ride.alerts = [{ headerText: `Works ${i}`, url }];
+      return toItinerary(plan, origin).legs[1]?.alerts?.[0]?.url;
+    });
+    expect(links).toEqual([undefined, "https://star.fr/works", "https://www.star.fr/"]);
+  });
+
   test("the ends get the names the user knows", () => {
     const named = nameEnds(
       toItinerary(raw, origin),

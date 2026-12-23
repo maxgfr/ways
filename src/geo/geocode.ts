@@ -180,7 +180,8 @@ export interface PlaceDetails {
 
 const detailsCache = new Map<string, PlaceDetails | null>();
 
-function safeUrl(v: string | undefined): string | undefined {
+/** A web address from someone else's data, or nothing when it is not one: it becomes a link. */
+export function safeUrl(v: string | undefined): string | undefined {
   if (!v) return undefined;
   try {
     const url = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
