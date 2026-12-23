@@ -162,6 +162,36 @@ test("leaving guidance at once lets the screen sleep again", async ({ page }) =>
     .toBe(1);
 });
 
+test("guidance left and started again before the browser answers holds one lock, then none", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const seen = window as unknown as { answers: (() => void)[]; released: number };
+    seen.answers = [];
+    seen.released = 0;
+    const request = async () => {
+      await new Promise<void>((resolve) => seen.answers.push(resolve));
+      return { release: async () => void seen.released++ };
+    };
+    Object.defineProperty(navigator, "wakeLock", { value: { request } });
+  });
+  const released = () => page.evaluate(() => (window as unknown as { released: number }).released);
+  await page.goto(`./#/dir/${GARE}/${KENNEDY}/car/0`);
+  await page.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("button", { name: "Exit" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("button", { name: "Exit" })).toBeVisible();
+  const asked = await page.evaluate(() => {
+    const { answers } = window as unknown as { answers: (() => void)[] };
+    for (const answer of answers) answer();
+    return answers.length;
+  });
+  expect(asked).toBe(2);
+  await expect.poll(released).toBe(1);
+  await page.getByRole("button", { name: "Exit" }).click();
+  await expect.poll(released).toBe(2);
+});
+
 test("a reload in the middle of a save does not lose it", async ({ page }) => {
   await page.goto(`./#/place/${PARLEMENT}`);
   const button = page.getByRole("button", { name: "Save", exact: true });

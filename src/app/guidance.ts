@@ -72,6 +72,8 @@ const REROUTE_GAP_MS = 15_000;
 let course: Course | null = null;
 let watchId: number | null = null;
 let lock: WakeLockSentinel | null = null;
+/** Counts the requests for it: only the answer to the last one is wanted. */
+let lockRequest = 0;
 let lastAlong: number | undefined;
 let offFixes = 0;
 let lastReroute = 0;
@@ -98,16 +100,24 @@ export function spokenText(g: Guidance): string {
 }
 
 async function keepAwake(): Promise<void> {
+  const mine = ++lockRequest;
+  let given: WakeLockSentinel | null = null;
   try {
-    lock = (await navigator.wakeLock?.request("screen")) ?? null;
-  } catch {
-    lock = null;
+    given = (await navigator.wakeLock?.request("screen")) ?? null;
+  } catch {}
+  // Guidance may have ended, and even started again, while the browser was answering.
+  if (mine !== lockRequest) {
+    void given?.release().catch(() => {});
+    return;
   }
-  // Guidance may have ended while the browser was answering.
-  if (!guided.peek()) {
-    void lock?.release().catch(() => {});
-    lock = null;
-  }
+  void lock?.release().catch(() => {});
+  lock = given;
+}
+
+function letSleep(): void {
+  lockRequest++;
+  void lock?.release().catch(() => {});
+  lock = null;
 }
 
 function onVisible(): void {
@@ -272,8 +282,7 @@ export function recentre(): void {
 function stopWatching(): void {
   if (watchId !== null) navigator.geolocation.clearWatch(watchId);
   watchId = null;
-  void lock?.release().catch(() => {});
-  lock = null;
+  letSleep();
   document.removeEventListener("visibilitychange", onVisible);
   detachMap?.();
   detachMap = null;
