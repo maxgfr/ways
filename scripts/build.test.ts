@@ -113,10 +113,10 @@ describe("build", () => {
   });
 
   test("the version before stays for the pages open on it; other sites' caches are left alone", async () => {
-    const { store, fire } = runWorker("new", [
+    const { store, fire } = runWorker("cccccccccccc", [
       "spots-1",
-      "ways-older",
-      "ways-old",
+      "ways-aaaaaaaaaaaa",
+      "ways-bbbbbbbbbbbb",
       "ways-tiles",
       "ways-tiles-kept",
       "ways-packs",
@@ -125,12 +125,20 @@ describe("build", () => {
     await fire("activate");
     expect([...store.keys()]).toEqual([
       "spots-1",
-      "ways-old",
+      "ways-bbbbbbbbbbbb",
       "ways-tiles",
       "ways-tiles-kept",
       "ways-packs",
-      "ways-new",
+      "ways-cccccccccccc",
     ]);
+  });
+
+  test("another site's cache whose name starts alike is not taken for an old version", async () => {
+    const others = ["ways-notes", "ways-notes-v2", "ways-2026", "ways-abcdefabcdefabcd"];
+    const { store, fire } = runWorker("cccccccccccc", ["ways-aaaaaaaaaaaa", ...others]);
+    await fire("install");
+    await fire("activate");
+    expect([...store.keys()]).toEqual(["ways-aaaaaaaaaaaa", ...others, "ways-cccccccccccc"]);
   });
 
   test("fonts are served from the site", () => {

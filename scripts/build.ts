@@ -129,6 +129,8 @@ const CACHE = "ways-${version}";
 const TILES = "ways-tiles";
 const KEPT = "ways-tiles-kept";
 const PACKS = "ways-packs";
+// The caches of this worker's own versions, and nothing else that starts alike: the origin is shared.
+const VERSIONS = /^ways-[0-9a-f]{12}$/;
 const MAX_TILES = 4000;
 const FILES = ${JSON.stringify(["./", ...files.map((f) => `./${f}`)])};
 // Straight from the network: the browser's own cache may still hold the last version's page, whose
@@ -140,7 +142,7 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
       // The version before stays, for the pages still open on it: they load some scripts late.
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("ways-") && k !== CACHE && k !== TILES && k !== KEPT && k !== PACKS).slice(0, -1).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => VERSIONS.test(k) && k !== CACHE).slice(0, -1).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
