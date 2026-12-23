@@ -66,6 +66,29 @@ describe("toItinerary", () => {
     expect(it?.id).toBe("valhalla1.openstreetmap.de:car:0");
   });
 
+  test("a stop on the way makes two legs, whose times and distances add up", () => {
+    const via = { lat: 48.1127, lng: -1.6772, name: "Parlement" };
+    const [ride] = fakeValhalla.trip.legs;
+    const arrive = { instruction: "You have arrived at your destination.", length: 0, type: 4 };
+    const trip = {
+      summary: { time: 900.4, length: 4.4 },
+      legs: [
+        { ...ride, summary: { time: 300.6, length: 1.5 }, maneuvers: [arrive] },
+        { ...ride, summary: { time: 599.8, length: 2.9 }, maneuvers: [arrive] },
+      ],
+    };
+    const it = toItinerary(trip, { ...req, via }, origin, 0, NOW);
+    expect(it?.duration).toBe(900);
+    expect(
+      it?.legs.map((l) => [l.from.name, l.to.name, l.duration, l.distance, l.steps[0]?.text]),
+    ).toEqual([
+      ["Gare", "Parlement", 301, 1500, "Arrive at Parlement"],
+      ["Parlement", "Kennedy", 599, 2900, "You have arrived at your destination."],
+    ]);
+    expect(it?.legs[1]?.start).toBe(NOW + 301_000);
+    expect(it?.legs[1]?.end).toBe(it?.end);
+  });
+
   test("an answer without a route is nothing", () => {
     expect(toItinerary({}, req, origin, 0, NOW)).toBeNull();
     expect(toItinerary({ summary: { time: 10 }, legs: [] }, req, origin, 0, NOW)).toBeNull();

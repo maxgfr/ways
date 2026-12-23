@@ -134,3 +134,43 @@ describe("guide, with a ride", () => {
     expect(riding?.next).toMatchObject({ kind: "ride", getOff: "Kennedy", stopsLeft: 2 });
   });
 });
+
+describe("guide, with a stop on the way", () => {
+  // North to the shop, then back home by the same street.
+  const there = leg({
+    kind: "walk",
+    path: [
+      [2, 48],
+      [2, 48.002],
+    ],
+    from: { name: "Home", lat: 48, lng: 2 },
+    to: { name: "Shop", lat: 48.002, lng: 2 },
+  });
+  const course = courseOf(
+    trip([
+      there,
+      leg({
+        kind: "walk",
+        path: [
+          [2, 48.002],
+          [2, 48],
+        ],
+        from: there.to,
+        to: there.from,
+      }),
+    ]),
+  );
+
+  test("leaving for the stop is not arriving, though the trip ends there", () => {
+    const g = guide(course, [2, 48.00005], T0, 0);
+    expect(g?.arrived).toBe(false);
+    expect(g?.next).toEqual({ kind: "arrive", place: "Shop" });
+  });
+
+  test("the stop made, the trip goes on to its destination", () => {
+    const back = guide(course, [2, 48.001], T0, course.total * 0.75);
+    expect(back?.next).toEqual({ kind: "arrive", place: "Home" });
+    expect(back?.arrived).toBe(false);
+    expect(guide(course, [2, 48], T0, course.total * 0.95)?.arrived).toBe(true);
+  });
+});

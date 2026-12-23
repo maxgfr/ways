@@ -150,6 +150,8 @@ export type { TravelMode } from "../app/prefs";
 
 export interface PlanRequest {
   from: Point;
+  /** A stop to make on the way: by car, bike or foot, from an online service only. */
+  via?: Point;
   to: Point;
   mode: TravelMode;
   /** By bike, prefer a flatter way. */

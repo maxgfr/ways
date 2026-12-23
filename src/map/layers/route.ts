@@ -32,7 +32,7 @@ export function strokeOf(leg: Pick<Leg, "kind">): "solid" | "dashed" | "dotted" 
 export function legFeatures(legs: Leg[]): { lines: Feature<LineString>[]; dots: Feature<Point>[] } {
   const lines: Feature<LineString>[] = [];
   const dots: Feature<Point>[] = [];
-  for (const leg of legs) {
+  for (const [i, leg] of legs.entries()) {
     // A leg without geometry is still shown, as the straight line between its ends.
     const path =
       leg.path.length > 1
@@ -46,7 +46,16 @@ export function legFeatures(legs: Leg[]): { lines: Feature<LineString>[]; dots: 
       geometry: { type: "LineString", coordinates: path },
       properties: { stroke: strokeOf(leg), color: leg.line?.color ?? "" },
     });
-    if (leg.kind !== "transit") continue;
+    if (leg.kind !== "transit") {
+      // The same way of travelling goes on: the traveller asked to stop here.
+      if (legs[i + 1]?.kind === leg.kind)
+        dots.push({
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [leg.to.lng, leg.to.lat] },
+          properties: { end: true },
+        });
+      continue;
+    }
     for (const call of [leg.from, ...leg.stops, leg.to]) {
       dots.push({
         type: "Feature",

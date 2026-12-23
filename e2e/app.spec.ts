@@ -286,6 +286,40 @@ test("directions by car are driven by Valhalla, and can keep off tolls", async (
   await expect(page.locator(".leg-title").first()).toHaveText("Drive");
 });
 
+test("a stop can be added on the way, by car", async ({ page }) => {
+  const fakes = await fakeServices(page);
+  await page.goto(`./#/dir/${GARE}/${KENNEDY}/car`);
+  const rows = page.locator(".itinerary");
+  await expect(rows).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Add a stop" }).click();
+  await expect(page.getByRole("combobox", { name: "Stop on the way" })).toBeFocused();
+  await page.keyboard.type("parlement");
+  await page.getByRole("button", { name: /Parlement de Bretagne/ }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("25 min");
+  expect(fakes.valhalla.at(-1)?.locations).toHaveLength(3);
+  expect(fakes.valhalla.at(-1)?.locations?.[1]).toEqual({ lat: 48.1127, lon: -1.6772 });
+
+  await rows.first().click();
+  await expect(page.locator(".leg-place")).toHaveText([
+    /Gare de Rennes/,
+    /Parlement de Bretagne/,
+    /Dalle Kennedy/,
+  ]);
+  // The link carries the stop.
+  await page.reload();
+  await expect(page.locator(".leg-place")).toHaveCount(3);
+  await page.getByRole("button", { name: "Back" }).first().click();
+
+  // Public transport cannot make it, and says so.
+  await page.getByRole("button", { name: "Transit", exact: true }).click();
+  await expect(page.getByText(/This trip leaves the stop out/)).toBeVisible();
+  await page.getByRole("button", { name: "Remove the stop" }).click();
+  await expect(page.getByText(/This trip leaves the stop out/)).toBeHidden();
+  await expect(page).toHaveURL(/\/transit$/);
+});
+
 test("choosing both ends with the search asks for one trip, not one per keystroke", async ({
   page,
 }) => {

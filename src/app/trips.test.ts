@@ -28,6 +28,7 @@ describe("requestKey", () => {
       requestKey({ ...req, avoidHills: true }, "auto", now),
       requestKey({ ...req, stepFree: true }, "auto", now),
       requestKey({ ...req, pace: "slow" }, "auto", now),
+      requestKey({ ...req, via: { lat: 48.15, lng: -1.65, name: "C" } }, "auto", now),
     ];
     expect(new Set([base, ...others]).size).toBe(others.length + 1);
   });

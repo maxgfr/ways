@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { motisRouter } from "./motis";
-import { chain, onlineRouters, planTrip, setDeviceLookup } from "./router";
+import { chain, onlineRouters, planTrip, setDeviceLookup, takesStop } from "./router";
 import type { Itinerary, PlanRequest, Router } from "./types";
 
 const req = (mode: PlanRequest["mode"]): PlanRequest => ({
@@ -21,6 +21,21 @@ describe("onlineRouters", () => {
     expect(names(onlineRouters("bike"))).toEqual(["Valhalla (FOSSGIS)", "Transitous"]);
     expect(names(onlineRouters("walk"))).toEqual(["Valhalla (FOSSGIS)", "Transitous"]);
     expect(names(onlineRouters("car"))).toEqual(["Valhalla (FOSSGIS)", "Transitous"]);
+  });
+});
+
+describe("a stop on the way", () => {
+  const via = { lat: 0.5, lng: 0.5, name: "Stop" };
+
+  test("goes to Valhalla alone: the others would leave the stop out", () => {
+    expect(names(chain("auto", { ...req("bike"), via }, device))).toEqual(["Valhalla (FOSSGIS)"]);
+    expect(names(chain("online", { ...req("car"), via }, null))).toEqual(["Valhalla (FOSSGIS)"]);
+  });
+
+  test("is not offered by public transport, nor on the device", () => {
+    expect(takesStop("transit", "auto")).toBe(false);
+    expect(takesStop("walk", "device")).toBe(false);
+    expect(takesStop("walk", "auto")).toBe(true);
   });
 });
 

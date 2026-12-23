@@ -11,7 +11,7 @@ import { effect, signal } from "@preact/signals";
 import type { Map as MLMap } from "maplibre-gl";
 import { formatDistance, lang, locale, t } from "../i18n";
 import { mapRef } from "../map/MapView";
-import { planTrip } from "../providers/router";
+import { planTrip, takesStop } from "../providers/router";
 import type { Itinerary, Point, TravelMode } from "../providers/types";
 import { type Course, courseOf, type Guidance, guide, type Instruction } from "./course";
 import { engine, travel } from "./prefs";
@@ -185,10 +185,14 @@ export async function reroute(pos: [number, number] | null = userPosition.peek()
   rerouting.value = "asking";
   const prefs = travel.peek();
   const from: Point = { lat: pos[1], lng: pos[0], name: t("dir.myPosition") };
+  // The stop on the way is asked for again until the leg that goes to it is over.
+  const ahead = (guidance.peek()?.legIndex ?? 0) === 0 && takesStop(trip.mode, engine.peek());
+  const via = ahead ? trip.via : undefined;
   try {
     const out = await planTrip(
       {
         from,
+        ...(via ? { via } : {}),
         to: trip.to,
         mode: trip.mode,
         avoidHills: prefs.avoidHills,
@@ -207,7 +211,7 @@ export async function reroute(pos: [number, number] | null = userPosition.peek()
       return;
     }
     rerouting.value = null;
-    setTrip(first, trip.mode, trip.to);
+    setTrip(first, trip.mode, trip.to, via);
     speak(t("guide.newRoute"));
   } catch {
     if (!controller.signal.aborted) rerouting.value = "failed";
@@ -216,10 +220,11 @@ export async function reroute(pos: [number, number] | null = userPosition.peek()
   }
 }
 
-function setTrip(it: Itinerary, mode: TravelMode, to: Point): void {
-  guided.value = { it, mode, to };
+function setTrip(it: Itinerary, mode: TravelMode, to: Point, via?: Point): void {
+  guided.value = { it, mode, to, ...(via ? { via } : {}) };
   course = courseOf(it);
-  lastAlong = undefined;
+  // With a stop the way back may take the same street: the traveller is on the way there.
+  lastAlong = via ? 0 : undefined;
   offFixes = 0;
   spokenId = "";
   spokenNear = "";
@@ -228,13 +233,13 @@ function setTrip(it: Itinerary, mode: TravelMode, to: Point): void {
 }
 
 /** Starts guidance along a trip. Asks for the position if it is not known yet. */
-export function startGuidance(it: Itinerary, mode: TravelMode, to: Point): void {
+export function startGuidance(it: Itinerary, mode: TravelMode, to: Point, via?: Point): void {
   stopWatching();
   arrivedSaid = false;
   rerouting.value = null;
   following.value = true;
   guidance.value = null;
-  setTrip(it, mode, to);
+  setTrip(it, mode, to, via);
   if (navigator.geolocation) {
     watchId = navigator.geolocation.watchPosition(
       (p) => {

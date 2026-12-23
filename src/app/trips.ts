@@ -5,7 +5,7 @@
  */
 import { computed, effect, signal } from "@preact/signals";
 import { t } from "../i18n";
-import { type PlanOutcome, planTrip } from "../providers/router";
+import { type PlanOutcome, planTrip, takesStop } from "../providers/router";
 import type { Itinerary, PlanRequest, Point } from "../providers/types";
 import { isAbort } from "../providers/types";
 import { engine, travel } from "./prefs";
@@ -33,6 +33,7 @@ function pointKey(p: Point): string {
 export function requestKey(req: PlanRequest, eng: string, w: When): string {
   return [
     pointKey(req.from),
+    req.via ? pointKey(req.via) : "",
     pointKey(req.to),
     req.mode,
     w.kind === "now" ? "now" : `${w.kind}:${w.time}`,
@@ -57,6 +58,7 @@ function requestFrom(from: Point, to: Point, r: Extract<Route, { name: "dir" }>)
   const prefs = travel.value;
   return {
     from,
+    ...(r.via && takesStop(r.mode, engine.value) ? { via: r.via } : {}),
     to,
     mode: r.mode,
     ...(w.kind !== "now" ? { time: w.time, arriveBy: w.kind === "arrive" } : {}),

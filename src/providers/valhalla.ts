@@ -6,7 +6,7 @@
  */
 import { endpoint, hostOf } from "../app/prefs";
 import { decodePolyline } from "../geo/polyline";
-import { locale } from "../i18n";
+import { locale, t } from "../i18n";
 import { getJson } from "./http";
 import type {
   Itinerary,
@@ -14,6 +14,7 @@ import type {
   LegKind,
   Origin,
   PlanRequest,
+  Point,
   Router,
   Step,
   StepTurn,
@@ -64,9 +65,21 @@ export const TURNS: Partial<Record<number, StepTurn>> = {
   38: "slightLeft",
 };
 
+interface Summary {
+  time?: number;
+  length?: number;
+}
+
+interface TripLeg {
+  summary?: Summary;
+  shape?: string;
+  maneuvers?: Maneuver[];
+  elevation?: number[];
+}
+
 interface Trip {
-  summary?: { time?: number; length?: number };
-  legs?: { shape?: string; maneuvers?: Maneuver[]; elevation?: number[] }[];
+  summary?: Summary;
+  legs?: TripLeg[];
 }
 
 interface Answer {
@@ -104,45 +117,44 @@ const STREET: Record<TravelMode, { costing: string; kind: LegKind; vehicle: Vehi
   walk: { costing: "pedestrian", kind: "walk", vehicle: "foot" },
 };
 
-export function toItinerary(
-  trip: Trip,
+/** Legs of the answer that make one leg of the trip, between two of its points. */
+function toLeg(
+  legs: TripLeg[],
+  seconds: number,
+  metres: number,
   req: PlanRequest,
-  from: Origin,
-  index: number,
-  now: number,
-): Itinerary | null {
-  const duration = trip.summary?.time;
-  const legs = trip.legs ?? [];
-  if (typeof duration !== "number" || legs.length === 0) return null;
+  from: Point,
+  to: Point,
+  start: number,
+): Leg {
   const path = legs.flatMap((l) => (l.shape ? decodePolyline(l.shape, 6) : []));
   const steps: Step[] = legs.flatMap((l) =>
     (l.maneuvers ?? [])
       .filter((m) => typeof m.instruction === "string" && m.instruction.length > 0)
       .map((m) => {
         const turn = m.type !== undefined ? TURNS[m.type] : undefined;
+        // The service says "you have arrived at your destination" at the stop on the way too.
+        const atStop = turn === "arrive" && to === req.via;
         return {
-          text: m.instruction as string,
+          text: atStop ? t("guide.arriveAt", { place: to.name }) : (m.instruction as string),
           distance: Math.round((m.length ?? 0) * 1000),
           ...(turn ? { turn } : {}),
         };
       }),
   );
   const elevation = legs.flatMap((l) => l.elevation ?? []);
-  const seconds = Math.round(duration);
-  const start =
-    req.arriveBy && req.time !== undefined ? req.time - seconds * 1000 : (req.time ?? now);
   const end = start + seconds * 1000;
   const leg: Leg = {
     kind: STREET[req.mode].kind,
     vehicle: STREET[req.mode].vehicle,
-    from: { name: req.from.name, lat: req.from.lat, lng: req.from.lng, departure: start },
-    to: { name: req.to.name, lat: req.to.lat, lng: req.to.lng, arrival: end },
+    from: { name: from.name, lat: from.lat, lng: from.lng, departure: start },
+    to: { name: to.name, lat: to.lat, lng: to.lng, arrival: end },
     start,
     end,
     scheduledStart: start,
     scheduledEnd: end,
     duration: seconds,
-    distance: Math.round((trip.summary?.length ?? 0) * 1000),
+    distance: Math.round(metres),
     realTime: false,
     cancelled: false,
     stops: [],
@@ -156,13 +168,48 @@ export function toItinerary(
     leg.ascent = c.ascent;
     leg.descent = c.descent;
   }
+  return leg;
+}
+
+export function toItinerary(
+  trip: Trip,
+  req: PlanRequest,
+  from: Origin,
+  index: number,
+  now: number,
+): Itinerary | null {
+  const duration = trip.summary?.time;
+  const legs = trip.legs ?? [];
+  if (typeof duration !== "number" || legs.length === 0) return null;
+  const seconds = Math.round(duration);
+  const start =
+    req.arriveBy && req.time !== undefined ? req.time - seconds * 1000 : (req.time ?? now);
+  const end = start + seconds * 1000;
+  const metres = (trip.summary?.length ?? 0) * 1000;
+  const [before, after] = legs;
+  const stopAt = before?.summary?.time;
+  let trips: Leg[];
+  if (req.via && before && after && legs.length === 2 && typeof stopAt === "number") {
+    const first = Math.round(stopAt);
+    const there = toLeg(
+      [before],
+      first,
+      (before.summary?.length ?? 0) * 1000,
+      req,
+      req.from,
+      req.via,
+      start,
+    );
+    const rest = metres - (before.summary?.length ?? 0) * 1000;
+    trips = [there, toLeg([after], seconds - first, rest, req, req.via, req.to, there.end)];
+  } else trips = [toLeg(legs, seconds, metres, req, req.from, req.to, start)];
   return {
     id: `${from.host}:${req.mode}:${index}`,
     start,
     end,
     duration: seconds,
     transfers: 0,
-    legs: [leg],
+    legs: trips,
     origin: from,
   };
 }
@@ -188,13 +235,15 @@ export async function route(req: PlanRequest): Promise<Itinerary[]> {
   const body = {
     locations: [
       { lat: req.from.lat, lon: req.from.lng },
+      ...(req.via ? [{ lat: req.via.lat, lon: req.via.lng }] : []),
       { lat: req.to.lat, lon: req.to.lng },
     ],
     costing,
     costing_options: { [costing]: costingOptions(req) },
     units: "kilometers",
     language: locale(),
-    alternates: 2,
+    // Valhalla gives other ways between two points only.
+    ...(req.via ? {} : { alternates: 2 }),
     // Climbs matter on foot and by bike, not at the wheel.
     ...(req.mode === "car" ? {} : { elevation_interval: 30 }),
   };

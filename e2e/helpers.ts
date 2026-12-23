@@ -9,6 +9,7 @@ import {
   fakeStopTimes,
   fakeTrip,
   fakeValhalla,
+  fakeValhallaStop,
 } from "../src/providers/fixtures";
 
 export interface Fakes {
@@ -17,7 +18,11 @@ export interface Fakes {
   /** Services that answer 503 until taken out of the set. */
   down: Set<"transitous" | "valhalla" | "photon">;
   /** The trip requests sent to Valhalla, as parsed from their `json` parameter. */
-  valhalla: { costing?: string; costing_options?: Record<string, Record<string, number>> }[];
+  valhalla: {
+    locations?: { lat: number; lon: number }[];
+    costing?: string;
+    costing_options?: Record<string, Record<string, number>>;
+  }[];
 }
 
 const json = (route: Route, body: unknown) =>
@@ -64,10 +69,10 @@ export async function fakeServices(page: Page): Promise<Fakes> {
 
   await page.route("https://valhalla1.openstreetmap.de/**", (route) => {
     fakes.calls.push("valhalla /route");
-    fakes.valhalla.push(
-      JSON.parse(new URL(route.request().url()).searchParams.get("json") ?? "{}"),
-    );
+    const asked = JSON.parse(new URL(route.request().url()).searchParams.get("json") ?? "{}");
+    fakes.valhalla.push(asked);
     if (fakes.down.has("valhalla")) return route.fulfill({ status: 503 });
+    if (asked.locations?.length === 3) return json(route, fakeValhallaStop);
     return json(route, fakeValhalla);
   });
 

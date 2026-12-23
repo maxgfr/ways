@@ -41,8 +41,15 @@ export function onlineRouters(mode: PlanRequest["mode"]): Router[] {
   return mode === "transit" ? [motisRouter] : [valhallaRouter, motisRouter];
 }
 
+/** Whether a trip can make a stop on the way: only Valhalla computes one. */
+export function takesStop(mode: TravelMode, engine: Engine): boolean {
+  return mode !== "transit" && engine !== "device";
+}
+
 /** The routers to try, in order, for an engine choice. */
 export function chain(engine: Engine, req: PlanRequest, device: Router | null): Router[] {
+  // Another service would answer with a trip that leaves the stop out.
+  if (req.via) return takesStop(req.mode, engine) ? [valhallaRouter] : [];
   const online = onlineRouters(req.mode);
   if (engine === "online") return online;
   if (engine === "device") return device ? [device] : [];

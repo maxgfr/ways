@@ -317,6 +317,32 @@ export function fakeMapTrips(now: number) {
   ];
 }
 
+/** The answer to a trip with a stop on the way: one leg to it, one from it. */
+export const fakeValhallaStop = {
+  trip: {
+    summary: { time: 1500, length: 6 },
+    legs: [
+      {
+        summary: { time: 600, length: 2.4 },
+        // (48.1032,-1.6727) → (48.1214,-1.711), precision 6
+        shape: "_q~vzAv~aeBopb@vxiA",
+        maneuvers: [
+          { instruction: "Drive north on Rue de l'Alma.", length: 2.4, type: 2 },
+          { instruction: "You have arrived at your destination.", length: 0, type: 4 },
+        ],
+      },
+      {
+        summary: { time: 900, length: 3.6 },
+        shape: "_q~vzAv~aeBopb@vxiA",
+        maneuvers: [
+          { instruction: "Drive west on Boulevard de la Liberté.", length: 3.6, type: 2 },
+          { instruction: "You have arrived at your destination.", length: 0, type: 4 },
+        ],
+      },
+    ],
+  },
+};
+
 /** A bike route with one alternative, as Valhalla sends it. */
 export const fakeValhalla = {
   trip: {

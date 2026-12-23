@@ -18,6 +18,8 @@ export type Route =
       /** Null means "where I am". */
       from: Point | null;
       to: Point | null;
+      /** A stop to make on the way. */
+      via?: Point;
       mode: TravelMode;
       /** The itinerary opened in detail, by its position in the list. */
       pick: number | null;
@@ -31,7 +33,13 @@ export type Route =
   | { name: "go" };
 
 /** The trip being followed, its mode and where it goes; set while guiding. */
-export const guided = signal<{ it: Itinerary; mode: TravelMode; to: Point } | null>(null);
+export const guided = signal<{
+  it: Itinerary;
+  mode: TravelMode;
+  to: Point;
+  /** The stop on the way, until it is behind. */
+  via?: Point;
+} | null>(null);
 
 export function encodePoint(p: Point): string {
   const parts = [p.lat.toFixed(5), p.lng.toFixed(5), encodeURIComponent(p.name)];
@@ -75,10 +83,12 @@ export function parseRoute(hash: string): Route {
     case "dir": {
       const mode = TRAVEL_MODES.find((m) => m === rest[2]) ?? "transit";
       const n = rest[3] === undefined || rest[3] === "" ? Number.NaN : Number(rest[3]);
+      const via = decodePoint(rest[4]);
       return {
         name: "dir",
         from: decodePoint(rest[0]),
         to: decodePoint(rest[1]),
+        ...(via ? { via } : {}),
         mode,
         pick: Number.isInteger(n) && n >= 0 ? n : null,
       };
@@ -108,7 +118,9 @@ export function href(r: Route): string {
       return `#/stop/${encodePoint(r.point)}`;
     case "dir": {
       const end = (p: Point | null) => (p ? encodePoint(p) : "-");
-      return `#/dir/${end(r.from)}/${end(r.to)}/${r.mode}${r.pick !== null ? `/${r.pick}` : ""}`;
+      const path = `#/dir/${end(r.from)}/${end(r.to)}/${r.mode}`;
+      if (r.via) return `${path}/${r.pick ?? "-"}/${encodePoint(r.via)}`;
+      return r.pick !== null ? `${path}/${r.pick}` : path;
     }
     case "category":
       return `#/category/${r.id}`;

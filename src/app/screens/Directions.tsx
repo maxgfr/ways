@@ -3,9 +3,10 @@
  * shows it leg by leg. The stroke beside each leg is the one drawn on the map:
  * solid for a line, dashes by bike, dots on foot.
  */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { formatDistance, formatDuration, formatTime, plural, t } from "../../i18n";
 import { strokeOf } from "../../map/layers/route";
+import { takesStop } from "../../providers/router";
 import type { Itinerary, Leg, Point } from "../../providers/types";
 import { Icon, type IconName, vehicleIcon } from "../../ui/icons";
 import { LineBadge, ScreenHead, Segmented, Toggle } from "../../ui/ui";
@@ -13,7 +14,7 @@ import { locate } from "../actions";
 import { startGuidance } from "../guidance";
 import { fullLabel } from "../nav";
 import { type Extra, PointPicker } from "../PointPicker";
-import { setTravel, TRAVEL_MODES, type TravelMode, travel } from "../prefs";
+import { engine, setTravel, TRAVEL_MODES, type TravelMode, travel } from "../prefs";
 import { requestSnap } from "../Sheet";
 import { labelParts } from "../search";
 import { go, locating, type Route, userPosition, type When, when } from "../state";
@@ -46,7 +47,23 @@ function Ends({ r }: { r: DirRoute }) {
       if (!userPosition.value) locate(() => {});
     },
   };
-  const pick = (end: "from" | "to") => (hit: { point: Point; meta: string }) =>
+  const [adding, setAdding] = useState(false);
+  const canStop = takesStop(r.mode, engine.value);
+  const removeStop = () => {
+    setAdding(false);
+    if (!r.via) return;
+    const { via: _gone, ...rest } = r;
+    go({ ...rest, pick: null }, { replace: true });
+  };
+  // The field that held the focus is gone: it goes to the button that brings it back.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const hasStop = !!r.via || adding;
+  const hadStop = useRef(hasStop);
+  useEffect(() => {
+    if (hadStop.current && !hasStop) addButton.current?.focus();
+    hadStop.current = hasStop;
+  }, [hasStop]);
+  const pick = (end: "from" | "via" | "to") => (hit: { point: Point; meta: string }) =>
     go(
       { ...r, [end]: { ...hit.point, name: fullLabel(hit.point.name, hit.meta) }, pick: null },
       { replace: true },
@@ -72,6 +89,27 @@ function Ends({ r }: { r: DirRoute }) {
           extras={[mine]}
           onPick={pick("from")}
         />
+        {(r.via || (adding && canStop)) && (
+          <PointPicker
+            id="dir-via"
+            label={t("dir.via")}
+            placeholder={t("dir.via.placeholder")}
+            value={r.via ? labelParts(r.via.name)[0] : ""}
+            icon="add"
+            onPick={pick("via")}
+            {...(r.via ? {} : { focusKey: 1 })}
+          >
+            <button
+              type="button"
+              class="clear-btn"
+              aria-label={t("dir.removeStop")}
+              title={t("dir.removeStop")}
+              onClick={removeStop}
+            >
+              <Icon name="trash" size={18} />
+            </button>
+          </PointPicker>
+        )}
         <PointPicker
           id="dir-to"
           label={t("dir.to")}
@@ -81,6 +119,13 @@ function Ends({ r }: { r: DirRoute }) {
           onPick={pick("to")}
           {...(r.to ? {} : { focusKey: 1 })}
         />
+        {canStop && r.to && !r.via && !adding && (
+          <button ref={addButton} type="button" class="link-btn" onClick={() => setAdding(true)}>
+            <Icon name="add" size={16} />
+            {t("dir.addStop")}
+          </button>
+        )}
+        {r.via && !canStop && <p class="muted small">{t("dir.stopLeftOut")}</p>}
       </div>
       <button
         type="button"
@@ -399,7 +444,8 @@ function Detail({ it, asked, r }: { it: Itinerary; asked: string[]; r: DirRoute 
         onClick={() => {
           const to =
             r.to ?? (last ? { lat: last.to.lat, lng: last.to.lng, name: last.to.name } : null);
-          if (to) startGuidance(it, r.mode, to);
+          const via = takesStop(r.mode, engine.value) ? r.via : undefined;
+          if (to) startGuidance(it, r.mode, to, via);
         }}
       >
         <Icon name="start" size={18} />
