@@ -98,6 +98,18 @@ test("with automatic downloads off, nothing arrives until asked for", async ({ p
   await expect(page.locator(".region", { hasText: "Testville" })).toBeVisible();
 });
 
+test("a new download that fails says so, though an older copy is held", async ({ page }) => {
+  await fakeServices(page);
+  await page.goto(`./#/place/${PLAGE}`);
+  await expect(page.getByText(ARRIVED)).toBeVisible();
+
+  await page.route("**/ways/data/testville/**", (route) => route.fulfill({ status: 503 }));
+  await page.goto("./#/settings");
+  await page.getByRole("button", { name: "Download the area on screen" }).click();
+  await expect(page.getByText(/^The data could not be downloaded\./)).toBeVisible();
+  await expect(page.locator(".region", { hasText: "Testville" })).toContainText(/on this device/);
+});
+
 test("where no data exists, the area button says so", async ({ page }) => {
   await setUp(page, { view: { lng: 2.35, lat: 48.86, zoom: 13 } });
   await fakeServices(page);

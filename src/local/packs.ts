@@ -207,12 +207,16 @@ export async function install(
   // The site may have been published again meanwhile, with other files under the same names.
   if (!(await fetchCatalog()).some((r) => r.id === region.id && r.built === region.built))
     throw new Error(`${region.id}: replaced during the download`);
+  // Downloading the build in use once more writes over its own files.
+  const before = new Set((await cache.keys()).map((request) => request.url));
   try {
     for (const [key, res] of files) await cache.put(key, res);
     // From here on the new copy is the one in use.
     changeInstalled((list) => [...list.filter((r) => r.id !== region.id), region]);
   } catch (err) {
-    for (const [key] of files) await cache.delete(key);
+    // Only what this download added: a file that was there may belong to the copy in use, and a
+    // refused write leaves it as it was.
+    for (const [key] of files) if (!before.has(key)) await cache.delete(key);
     throw err;
   }
   // Files of the copy this one replaces, such as timetables for days now past.

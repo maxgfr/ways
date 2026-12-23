@@ -84,8 +84,11 @@ export function Regions() {
         toast(t("regions.noneHere"), undefined, 6000);
         return;
       }
+      // One already on its way says so on the button; any other that does not arrive has failed,
+      // whether or not an older copy is held.
+      const underway = downloading.value.has(here.id);
       if (await fetchRegion(here)) toast(t("regions.done", { name: here.name }));
-      else if (!installed.value.some((r) => r.id === here.id)) toast(t("regions.failed"));
+      else if (!underway) toast(t("regions.failed"));
     } catch {
       toast(t("regions.catalogError"), undefined, 6000);
     } finally {

@@ -27,6 +27,8 @@ const held = new Map<string, string>();
 let served = "1";
 let missing = "";
 let full = false;
+/** The file the browser refuses to keep. */
+let refused = "";
 let list = "[]";
 
 beforeEach(async () => {
@@ -34,9 +36,13 @@ beforeEach(async () => {
   served = "1";
   missing = "";
   full = false;
+  refused = "";
   list = "[]";
   const cache = {
-    put: async (url: string, res: Response) => void held.set(url, await res.text()),
+    put: async (url: string, res: Response) => {
+      if (refused && url.includes(refused)) throw new DOMException("full", "QuotaExceededError");
+      held.set(url, await res.text());
+    },
     keys: async () => [...held.keys()].map((url) => ({ url })),
     delete: async (req: string | { url: string }) =>
       held.delete(typeof req === "string" ? req : req.url),
@@ -81,6 +87,23 @@ test("files published again during the download are not taken for the build aske
 test("a list of areas the browser refuses to store is a failure, not a success", async () => {
   served = "2";
   full = true;
+  await expect(install(region("2"), () => {})).rejects.toThrow();
+  expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
+});
+
+test("downloading the copy in use again, without success, leaves it whole", async () => {
+  refused = "lines.json";
+  await expect(install(region("1"), () => {})).rejects.toThrow();
+  expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
+  refused = "";
+  full = true;
+  await expect(install(region("1"), () => {})).rejects.toThrow();
+  expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
+});
+
+test("an update the browser has no room for leaves nothing of itself behind", async () => {
+  served = "2";
+  refused = "lines.json";
   await expect(install(region("2"), () => {})).rejects.toThrow();
   expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
 });
