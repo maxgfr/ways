@@ -280,6 +280,24 @@ test("my position can start a trip", async ({ page, context }) => {
   await expect(page.getByPlaceholder("Choose a starting point")).toHaveValue("My position");
 });
 
+test("from my position, another time or pace asks for another trip", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 48.1035, longitude: -1.6723 });
+  const fakes = await fakeServices(page);
+  const asked = () => fakes.calls.filter((c) => c === "valhalla /route").length;
+  await page.goto(`./#/dir/-/${KENNEDY}/walk`);
+  await page.getByRole("button", { name: "Use my position" }).click();
+  await expect(page.locator(".itinerary").first()).toBeVisible();
+  expect(asked()).toBe(1);
+
+  await page.getByText("Options").click();
+  await page.getByRole("button", { name: "Slow", exact: true }).click();
+  await expect.poll(asked).toBe(2);
+  await page.getByLabel("When").selectOption("depart");
+  await expect.poll(asked).toBe(3);
+  await expect(page.locator(".itinerary").first()).toBeVisible();
+});
+
 test("when a service is down the screen names it and offers to try again", async ({ page }) => {
   const fakes = await fakeServices(page);
   fakes.down.add("transitous");

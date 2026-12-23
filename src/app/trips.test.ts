@@ -1,6 +1,9 @@
-import { describe, expect, test } from "bun:test";
-import type { PlanRequest } from "../providers/types";
-import { requestKey, resolveFrom } from "./trips";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { setDeviceLookup } from "../providers/router";
+import type { Itinerary, PlanRequest } from "../providers/types";
+import { engine, setTravel, travel } from "./prefs";
+import { route, userPosition, when } from "./state";
+import { requestKey, resolveFrom, startTrips, trips } from "./trips";
 
 const a = { lat: 48.1, lng: -1.6, name: "A" };
 const b = { lat: 48.2, lng: -1.7, name: "B", stopId: "stop-b" };
@@ -38,5 +41,79 @@ describe("resolveFrom", () => {
   test("no start means where the user is, when that is known", () => {
     expect(resolveFrom(null, [-1.68, 48.11])).toMatchObject({ lat: 48.11, lng: -1.68 });
     expect(resolveFrom(null, null)).toBeNull();
+  });
+});
+
+describe("startTrips", () => {
+  /** What the device was asked, in order. */
+  const asked: PlanRequest[] = [];
+  const preferences = travel.peek();
+  let stop = () => {};
+
+  beforeEach(() => {
+    asked.length = 0;
+    engine.value = "device";
+    const origin = { name: "This device", host: "device" };
+    setDeviceLookup(() => ({
+      origin,
+      modes: ["walk"],
+      plan: async (req) => {
+        asked.push(req);
+        const id = String(asked.length);
+        const it: Itinerary = {
+          id,
+          start: 0,
+          end: 60_000,
+          duration: 60,
+          transfers: 0,
+          legs: [],
+          origin,
+        };
+        return [it];
+      },
+    }));
+  });
+  afterEach(() => {
+    stop();
+    route.value = { name: "home" };
+    userPosition.value = null;
+    when.value = { kind: "now", time: 0 };
+    travel.value = preferences;
+    engine.value = "auto";
+    setDeviceLookup(() => null);
+  });
+
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+  /** The trip shown, by the request it answers. */
+  const shown = () => {
+    const s = trips.peek();
+    return s.status === "done" ? s.outcome.itineraries[0]?.id : s.status;
+  };
+
+  test("from where the user is, moving keeps the trip and changing the request asks again", async () => {
+    userPosition.value = [-1.68, 48.11];
+    route.value = { name: "dir", from: null, to: b, mode: "walk", pick: null };
+    stop = startTrips();
+    await settled();
+    expect(shown()).toBe("1");
+
+    userPosition.value = [-1.681, 48.111];
+    await settled();
+    expect(asked).toHaveLength(1);
+
+    when.value = { kind: "depart", time: 1_800_000_000_000 };
+    await settled();
+    expect(shown()).toBe("2");
+    expect(asked[1]).toMatchObject({ time: 1_800_000_000_000, from: { lat: 48.111 } });
+
+    setTravel({ pace: "slow" });
+    await settled();
+    expect(shown()).toBe("3");
+    expect(asked[2]?.pace).toBe("slow");
+
+    // Still the same request: moving again changes nothing.
+    userPosition.value = [-1.682, 48.112];
+    await settled();
+    expect(asked).toHaveLength(3);
   });
 });

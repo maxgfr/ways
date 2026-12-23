@@ -9,7 +9,7 @@ import { type PlanOutcome, planTrip } from "../providers/router";
 import type { Itinerary, PlanRequest, Point } from "../providers/types";
 import { isAbort } from "../providers/types";
 import { engine, travel } from "./prefs";
-import { guided, route, userPosition, type When, when } from "./state";
+import { guided, type Route, route, userPosition, type When, when } from "./state";
 
 export type Trips =
   | { status: "idle" }
@@ -51,6 +51,23 @@ export function resolveFrom(from: Point | null, me: [number, number] | null): Po
   return me ? { lat: me[1], lng: me[0], name: t("dir.myPosition") } : null;
 }
 
+/** The trip asked for on the screen, from a given start. */
+function requestFrom(from: Point, to: Point, r: Extract<Route, { name: "dir" }>): PlanRequest {
+  const w = when.value;
+  const prefs = travel.value;
+  return {
+    from,
+    to,
+    mode: r.mode,
+    ...(w.kind !== "now" ? { time: w.time, arriveBy: w.kind === "arrive" } : {}),
+    avoidHills: prefs.avoidHills,
+    pace: prefs.pace,
+    stepFree: prefs.stepFree,
+    avoidTolls: prefs.avoidTolls,
+    avoidMotorways: prefs.avoidMotorways,
+  };
+}
+
 /** Asks again, ignoring what was kept (the "try again" button). */
 export function retryTrips(): void {
   kept.clear();
@@ -72,21 +89,9 @@ function refresh(): void {
     trips.value = { status: "need-position" };
     return;
   }
-  const w = when.value;
-  const prefs = travel.value;
-  const req: PlanRequest = {
-    from,
-    to: r.to,
-    mode: r.mode,
-    ...(w.kind !== "now" ? { time: w.time, arriveBy: w.kind === "arrive" } : {}),
-    avoidHills: prefs.avoidHills,
-    pace: prefs.pace,
-    stepFree: prefs.stepFree,
-    avoidTolls: prefs.avoidTolls,
-    avoidMotorways: prefs.avoidMotorways,
-  };
+  const req = requestFrom(from, r.to, r);
   const eng = engine.value;
-  const key = requestKey(req, eng, w);
+  const key = requestKey(req, eng, when.value);
   const hit = kept.get(key);
   if (hit && Date.now() - hit.at < KEEP_MS) {
     running?.abort();
@@ -119,28 +124,28 @@ function refresh(): void {
     });
 }
 
+/** Stands for the user's position, wherever it is. */
+const ME: Point = { lat: Number.NaN, lng: Number.NaN, name: "" };
+
 /**
  * Starts asking for the trips of the directions screen, now and at each change. Called once the
  * routing on the device is in place: the page may open on a trip. Returns how to stop.
  */
 export function startTrips(): () => void {
-  // Moving along the street must not ask for the same trip again: once a trip from
-  // "where I am" is shown, it stays until the user asks for another.
-  let lastEnds = "";
+  let last = "";
   return effect(() => {
     const r = route.value;
     // Subscribed so a change of time, engine or preference asks again.
-    when.value;
-    engine.value;
+    const w = when.value;
+    const eng = engine.value;
     travel.value;
-    const ends =
-      r.name === "dir"
-        ? `${r.from ? pointKey(r.from) : "me"}>${r.to ? pointKey(r.to) : ""}>${r.mode}`
-        : "";
-    const needsMe = r.name === "dir" && !r.from;
-    const me = needsMe ? userPosition.value : null;
-    if (needsMe && me && ends === lastEnds && trips.peek().status === "done") return;
-    lastEnds = ends;
+    const asked =
+      r.name === "dir" && r.to ? requestKey(requestFrom(r.from ?? ME, r.to, r), eng, w) : "";
+    const me = r.name === "dir" && !r.from ? userPosition.value : null;
+    // Moving along the street must not ask for the same trip again: once a trip from
+    // "where I am" is shown, it stays until the user asks for another.
+    if (me && asked === last && trips.peek().status === "done") return;
+    last = asked;
     refresh();
   });
 }
