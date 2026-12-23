@@ -1,0 +1,92 @@
+import { afterAll, beforeEach, expect, test } from "bun:test";
+import { install, PACKS_CACHE, type RegionInfo } from "./packs";
+
+const BASE = "https://maxgfr.github.io/ways/";
+const FILES = ["stops.bin.gz", "lines.json"];
+const region = (built: string): RegionInfo => ({
+  id: "rennes",
+  name: "Rennes",
+  timezone: "Europe/Paris",
+  bbox: [-2, 48, -1, 49],
+  built,
+  days: ["2026-12-23"],
+  bytes: 1,
+  files: FILES,
+  sources: [],
+});
+
+const real = {
+  document: globalThis.document,
+  caches: globalThis.caches,
+  fetch: globalThis.fetch,
+  localStorage: globalThis.localStorage,
+};
+/** What the browser holds: address to content. */
+const held = new Map<string, string>();
+/** The build the site serves, and the file that does not arrive. */
+let served = "1";
+let missing = "";
+let full = false;
+let list = "[]";
+
+beforeEach(async () => {
+  held.clear();
+  served = "1";
+  missing = "";
+  full = false;
+  list = "[]";
+  const cache = {
+    put: async (url: string, res: Response) => void held.set(url, await res.text()),
+    keys: async () => [...held.keys()].map((url) => ({ url })),
+    delete: async (req: string | { url: string }) =>
+      held.delete(typeof req === "string" ? req : req.url),
+  };
+  Object.assign(globalThis, {
+    document: { baseURI: BASE },
+    localStorage: {
+      getItem: () => list,
+      setItem: (_key: string, value: string) => {
+        if (full) throw new DOMException("full", "QuotaExceededError");
+        list = value;
+      },
+    },
+    caches: { open: async (name: string) => (name === PACKS_CACHE ? cache : undefined) },
+    fetch: async (url: string) => {
+      const file = url.split("/").at(-1);
+      if (file === "index.json") return Response.json([region(served)]);
+      return file === missing
+        ? new Response("", { status: 503 })
+        : new Response(`${file} of ${served}`);
+    },
+  });
+  await install(region("1"), () => {});
+});
+afterAll(() => void Object.assign(globalThis, real));
+
+const contents = () => [...held.values()].sort();
+
+test("an update cut half-way leaves the copy in use whole", async () => {
+  served = "2";
+  missing = "lines.json";
+  await expect(install(region("2"), () => {})).rejects.toThrow();
+  expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
+});
+
+test("files published again during the download are not taken for the build asked for", async () => {
+  served = "3";
+  await expect(install(region("2"), () => {})).rejects.toThrow();
+  expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
+});
+
+test("a list of areas the browser refuses to store is a failure, not a success", async () => {
+  served = "2";
+  full = true;
+  await expect(install(region("2"), () => {})).rejects.toThrow();
+  expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
+});
+
+test("a complete update replaces the copy before", async () => {
+  served = "2";
+  await install(region("2"), () => {});
+  expect(contents()).toEqual(["lines.json of 2", "stops.bin.gz of 2"]);
+});

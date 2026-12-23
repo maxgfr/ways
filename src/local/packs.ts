@@ -59,12 +59,31 @@ export async function dropMovedCopies(): Promise<RegionInfo[]> {
     await cache.delete(request);
   }
   const lost = installed.value.filter((r) => moved.has(r.id));
-  if (lost.length > 0) writeInstalled(installed.value.filter((r) => !moved.has(r.id)));
+  if (lost.length > 0) changeInstalled((list) => list.filter((r) => !moved.has(r.id)));
   return lost;
 }
 
 export function fileUrl(base: string, region: string, file: string): string {
   return `${base}${region}/${file}`;
+}
+
+/** Where a file of one build is kept. Builds never share a key, so their files never mix. */
+function keptUrl(base: string, region: Pick<RegionInfo, "id" | "built">, file: string): string {
+  return `${fileUrl(base, region.id, file)}?built=${encodeURIComponent(region.built)}`;
+}
+
+/** A kept file of a held region. Copies from before builds had their own keys have none. */
+export async function keptFile(
+  base: string,
+  region: Pick<RegionInfo, "id" | "built">,
+  file: string,
+): Promise<Response> {
+  const cache = await caches.open(PACKS_CACHE);
+  const hit =
+    (await cache.match(keptUrl(base, region, file))) ??
+    (await cache.match(fileUrl(base, region.id, file)));
+  if (!hit) throw new Error(`missing ${region.id}/${file}`);
+  return hit;
 }
 
 function isBox(v: unknown): v is [number, number, number, number] {
@@ -125,11 +144,11 @@ function readInstalled(): RegionInfo[] {
 /** The regions held in this browser. */
 export const installed = signal<RegionInfo[]>(typeof window === "undefined" ? [] : readInstalled());
 
-function writeInstalled(list: RegionInfo[]): void {
+/** Changes the list as it is stored now, which another tab may have changed. Throws when refused. */
+function changeInstalled(change: (list: RegionInfo[]) => RegionInfo[]): void {
+  const list = change(readInstalled());
+  localStorage.setItem(INSTALLED_KEY, JSON.stringify(list));
   installed.value = list;
-  try {
-    localStorage.setItem(INSTALLED_KEY, JSON.stringify(list));
-  } catch {}
 }
 
 export function contains(region: Pick<RegionInfo, "bbox">, lat: number, lng: number): boolean {
@@ -165,29 +184,43 @@ export async function fetchCatalog(signal?: AbortSignal): Promise<RegionInfo[]> 
   return parseRegions(await res.json());
 }
 
-/** Downloads a region's files into the browser, replacing an older copy of it. */
+/**
+ * Downloads a region's files into the browser, then replaces the older copy of it. Until every
+ * file of the new one is kept the older one stays in use: half of each would give wrong trips.
+ */
 export async function install(
   region: RegionInfo,
   onProgress: (done: number, total: number) => void,
 ): Promise<void> {
   const base = packsBase();
   const cache = await caches.open(PACKS_CACHE);
+  const files: [string, Response][] = [];
   let done = 0;
   onProgress(0, region.files.length);
   for (const file of region.files) {
     const url = fileUrl(base, region.id, file);
     const res = await fetch(url, { cache: "no-cache" });
     if (!res.ok) throw new Error(`${file}: ${res.status}`);
-    await cache.put(url, res);
+    files.push([keptUrl(base, region, file), new Response(await res.blob())]);
     onProgress(++done, region.files.length);
+  }
+  // The site may have been published again meanwhile, with other files under the same names.
+  if (!(await fetchCatalog()).some((r) => r.id === region.id && r.built === region.built))
+    throw new Error(`${region.id}: replaced during the download`);
+  try {
+    for (const [key, res] of files) await cache.put(key, res);
+    // From here on the new copy is the one in use.
+    changeInstalled((list) => [...list.filter((r) => r.id !== region.id), region]);
+  } catch (err) {
+    for (const [key] of files) await cache.delete(key);
+    throw err;
   }
   // Files of the copy this one replaces, such as timetables for days now past.
   const prefix = fileUrl(base, region.id, "");
-  const wanted = new Set(region.files.map((f) => fileUrl(base, region.id, f)));
+  const wanted = new Set(files.map(([key]) => key));
   for (const request of await cache.keys()) {
     if (request.url.startsWith(prefix) && !wanted.has(request.url)) await cache.delete(request);
   }
-  writeInstalled([...installed.value.filter((r) => r.id !== region.id), region]);
 }
 
 export async function remove(id: string): Promise<void> {
@@ -196,5 +229,5 @@ export async function remove(id: string): Promise<void> {
   for (const request of await cache.keys()) {
     if (request.url.startsWith(prefix)) await cache.delete(request);
   }
-  writeInstalled(installed.value.filter((r) => r.id !== id));
+  changeInstalled((list) => list.filter((r) => r.id !== id));
 }

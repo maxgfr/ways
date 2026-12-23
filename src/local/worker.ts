@@ -8,7 +8,7 @@ import { Router, StopsIndex, Timetable } from "minotor";
 import { type Lang, lang } from "../i18n";
 import type { Itinerary, PlanRequest } from "../providers/types";
 import { decodeGraph, emptyGraph, indexGraph } from "./graph";
-import { fileUrl, PACKS_CACHE, type RegionInfo } from "./packs";
+import { keptFile, type RegionInfo } from "./packs";
 import { type LineColours, plan, type RegionData } from "./plan";
 
 export type Ask =
@@ -25,16 +25,8 @@ export type Answer =
   | { n: number; ok: true; itineraries?: Itinerary[]; stops?: FoundStop[] }
   | { n: number; ok: false; error: string };
 
-async function read(url: string): Promise<Response> {
-  const cache = await caches.open(PACKS_CACHE);
-  const hit = await cache.match(url);
-  if (!hit) throw new Error(`missing ${url}`);
-  return hit;
-}
-
-async function unzipped(url: string): Promise<Uint8Array> {
-  const res = await read(url);
-  if (!res.body) throw new Error(`empty ${url}`);
+async function unzipped(res: Response): Promise<Uint8Array> {
+  if (!res.body) throw new Error("empty file");
   const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
@@ -47,13 +39,13 @@ interface Loaded {
 const regions = new Map<string, Promise<Loaded>>();
 
 async function load(base: string, region: RegionInfo): Promise<Loaded> {
-  const url = (file: string) => fileUrl(base, region.id, file);
+  const read = (file: string) => keptFile(base, region, file);
   // A region may come without its streets for a while: walks are then estimated in a straight line.
   const hasStreets = region.files.includes("streets.bin.gz");
   const [streets, stopsBytes, lines] = await Promise.all([
-    hasStreets ? unzipped(url("streets.bin.gz")) : Promise.resolve(null),
-    unzipped(url("stops.bin.gz")),
-    read(url("lines.json")).then((r) => r.json() as Promise<Record<string, LineColours>>),
+    hasStreets ? read("streets.bin.gz").then(unzipped) : Promise.resolve(null),
+    read("stops.bin.gz").then(unzipped),
+    read("lines.json").then((r) => r.json() as Promise<Record<string, LineColours>>),
   ]);
   const graph = streets ? decodeGraph(streets) : emptyGraph();
   const stops = StopsIndex.fromData(stopsBytes);
@@ -64,7 +56,8 @@ async function load(base: string, region: RegionInfo): Promise<Loaded> {
     let p = pending.get(date);
     if (!p) {
       p = region.days.includes(date)
-        ? unzipped(url(`timetable-${date}.bin.gz`))
+        ? read(`timetable-${date}.bin.gz`)
+            .then(unzipped)
             .then((bytes) => {
               routers.set(date, new Router(Timetable.fromData(bytes), stops));
             })

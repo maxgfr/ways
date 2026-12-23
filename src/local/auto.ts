@@ -85,6 +85,8 @@ export async function fetchRegion(region: RegionInfo): Promise<boolean> {
     await install(region, () => {});
     return true;
   } catch {
+    // The list of areas may be the reason: ask for it again next time.
+    catalog = null;
     return false;
   } finally {
     const next = new Set(downloading.value);
