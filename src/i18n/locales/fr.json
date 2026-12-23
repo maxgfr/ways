@@ -178,6 +178,7 @@
   "sources.osm.fix": "Corriger la carte",
   "sources.contact.title": "Contact",
   "sources.contact.text": "ways est libre et non commercial. Questions, problèmes et demandes :",
+  "sources.contact.about": "À propos de ways",
   "state.loading": "Chargement…",
   "step.depart": "Pars",
   "step.continue": "Continue",

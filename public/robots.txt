@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ways.maxgfr.fr/sitemap.xml

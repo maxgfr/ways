@@ -3,7 +3,7 @@
  * server: this list is every place the page talks to.
  */
 import { useEffect } from "preact/hooks";
-import { type MessageKey, t } from "../../i18n";
+import { lang, type MessageKey, t } from "../../i18n";
 import { ScreenHead } from "../../ui/ui";
 import { hostOf } from "../prefs";
 import { requestSnap } from "../Sheet";
@@ -116,6 +116,14 @@ export function Sources() {
           {t("sources.contact.text")}{" "}
           <a href={`${REPO}/issues`} target="_blank" rel="noopener noreferrer">
             github.com/maxgfr/ways
+          </a>
+          {" · "}
+          <a
+            href={lang.value === "fr" ? "./about/fr/" : "./about/"}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t("sources.contact.about")}
           </a>
         </p>
       </section>

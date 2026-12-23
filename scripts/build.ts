@@ -8,7 +8,8 @@
  * open to https because the map tiles, the search and the routing services
  * (or the user's own servers, which may be local) are reached from the page.
  * The build fails if index.html has an inline script or a reference to
- * another origin.
+ * another origin, the canonical address and the structured data for search
+ * engines excepted: the browser neither runs nor loads them.
  */
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -28,9 +29,6 @@ export const CSP = [
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
-
-const DESCRIPTION =
-  "A map of how to get around, built only on open data: search, directions by public transport, car, bike and foot with guidance, live departures, shared bikes and cycle paths. No account, no server, no API key.";
 
 /** Hosts whose responses the service worker keeps for the map to work offline. */
 export const TILE_HOST = "tiles.openfreemap.org";
@@ -58,15 +56,13 @@ export function fontsCss(): string {
   ).join("\n");
 }
 
+/** What the page needs to run. What describes it (title, description, preview) is in index.html. */
 function headInject(): string {
   return [
     `<meta http-equiv="Content-Security-Policy" content="${CSP}" />`,
     `<meta name="referrer" content="no-referrer" />`,
     `<meta name="color-scheme" content="light dark" />`,
     `<meta name="theme-color" content="#ffffff" />`,
-    `<meta name="description" content="${DESCRIPTION}" />`,
-    `<meta property="og:title" content="ways" />`,
-    `<meta property="og:description" content="${DESCRIPTION}" />`,
     `<link rel="icon" href="./icon.svg" type="image/svg+xml" />`,
     `<link rel="apple-touch-icon" href="./apple-touch-icon.png" />`,
     `<link rel="manifest" href="./manifest.webmanifest" />`,
@@ -101,16 +97,30 @@ async function listFiles(dir: string, base = dir): Promise<string[]> {
   return out.sort();
 }
 
+/** The site's own address, given to search engines: the one other origin index.html may name. */
+const CANONICAL = /<link rel="canonical" href="https:\/\/ways\.maxgfr\.fr\/" ?\/?>/;
+
+/**
+ * Pages and files for search engines, and the page that copies the data from the site's old
+ * address: only of use online, never kept nor answered by the service worker.
+ */
+const ONLINE_ONLY = /\/(?:move\.html|about(?:\/.*)?|robots\.txt|sitemap\.xml|og\.png)$/;
+
 /** Throws if the HTML has an inline script, inline handler, inline style or external URL. */
 export function auditHtml(html: string, page = "index.html"): void {
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     const attrs = m[1] ?? "";
     const body = (m[2] ?? "").trim();
+    // Structured data is not a script: it must be JSON, and the browser does not run it.
+    if (attrs.trim() === 'type="application/ld+json"') {
+      JSON.parse(body);
+      continue;
+    }
     if (!/\bsrc\s*=/.test(attrs) || body.length > 0) fail(`inline <script> found in ${page}`);
   }
   if (/\son[a-z]+\s*=/i.test(html)) fail(`inline event handler found in ${page}`);
   if (/<style\b/i.test(html)) fail(`inline <style> found in ${page}`);
-  for (const m of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)) {
+  for (const m of html.replace(CANONICAL, "").matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)) {
     const url = m[1] ?? "";
     if (/^(?:[a-z]+:)?\/\//i.test(url)) fail(`external URL in ${page}: ${url}`);
     if (url.startsWith("/")) fail(`absolute path in ${page} (breaks any other base): ${url}`);
@@ -132,6 +142,7 @@ const PACKS = "ways-packs";
 // The caches of this worker's own versions, and nothing else that starts alike: an origin can be shared.
 const VERSIONS = /^ways-[0-9a-f]{12}$/;
 const MAX_TILES = 4000;
+const ONLINE_ONLY = ${ONLINE_ONLY};
 const FILES = ${JSON.stringify(["./", ...files.map((f) => `./${f}`)])};
 // Straight from the network: the browser's own cache may still hold the last version's page, whose
 // scripts are gone, for ten minutes after a release.
@@ -188,8 +199,8 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
-  // The page that copies the data from the site's old address: never answered with the app's.
-  if (url.pathname.endsWith("/move.html")) return;
+  // The pages beside the app: never answered with the app's.
+  if (ONLINE_ONLY.test(url.pathname)) return;
   // The page itself comes from the network when there is one, so a new version shows at once;
   // the copy kept here opens the app offline. Its scripts and styles are named by their content.
   if (e.request.mode === "navigate") {
@@ -284,10 +295,10 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
   auditHtml(html);
   await writeFile(path, html);
 
-  // 4. The service worker, over everything else (except source maps, and move.html, which is only
-  // of use online).
+  // 4. The service worker, over everything else (except source maps, and what is only of use
+  // online).
   const files = (await listFiles(outdir)).filter(
-    (f) => f !== "index.html" && f !== "move.html" && !f.endsWith(".map"),
+    (f) => f !== "index.html" && !ONLINE_ONLY.test(`/${f}`) && !f.endsWith(".map"),
   );
   const hash = createHash("sha256");
   for (const f of [...files, "index.html"]) hash.update(f).update(await readFile(join(outdir, f)));

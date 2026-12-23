@@ -13,6 +13,7 @@
       "!playwright-report",
       "!src/map/positron.json",
       "!public/move.html",
+      "!public/about",
       "!.impeccable",
       "!DESIGN.md"
     ]

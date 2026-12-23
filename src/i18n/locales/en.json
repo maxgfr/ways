@@ -178,6 +178,7 @@
   "sources.osm.fix": "Fix the map",
   "sources.contact.title": "Contact",
   "sources.contact.text": "ways is open source and non-commercial. Questions, problems and requests:",
+  "sources.contact.about": "About ways",
   "state.loading": "Loading…",
   "step.depart": "Start",
   "step.continue": "Continue",

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>About ways, a map without an account or tracking</title>
+<meta name="description" content="How ways plans a trip by public transport, bike, foot or car, where its timetables come from, how it works offline, what is sent to whom, and its limits.">
+<link rel="canonical" href="https://ways.maxgfr.fr/about/">
+<link rel="alternate" hreflang="en" href="https://ways.maxgfr.fr/about/">
+<link rel="alternate" hreflang="fr" href="https://ways.maxgfr.fr/about/fr/">
+<link rel="alternate" hreflang="x-default" href="https://ways.maxgfr.fr/about/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ways">
+<meta property="og:title" content="About ways, a map without an account or tracking">
+<meta property="og:description" content="How ways plans a trip by public transport, bike, foot or car, where its timetables come from, how it works offline, what is sent to whom, and its limits.">
+<meta property="og:url" content="https://ways.maxgfr.fr/about/">
+<meta property="og:image" content="https://ways.maxgfr.fr/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"ways","url":"https://ways.maxgfr.fr/","description":"How ways plans a trip by public transport, bike, foot or car, where its timetables come from, how it works offline, what is sent to whom, and its limits.","image":"https://ways.maxgfr.fr/og.png","applicationCategory":"TravelApplication","operatingSystem":"Any","inLanguage":["en","fr","de"],"isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"sameAs":"https://github.com/maxgfr/ways","author":{"@type":"Person","name":"Maxime Golfier","url":"https://maxgfr.fr/"}}</script>
+<link rel="icon" href="../icon.svg">
+<style>
+:root{color-scheme:light dark;--accent:#1a66d9;--bg:#fff;--fg:#17181c;--soft:#5a5d66;--line:#e3e4e8}
+@media (prefers-color-scheme:dark){:root{--accent:color-mix(in oklab,#1a66d9 45%,#fff);--bg:#121317;--fg:#eceded;--soft:#a5a8b1;--line:#2b2d34}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.6 system-ui,sans-serif}
+main,header,footer{max-width:42rem;margin:0 auto;padding:0 1.25rem}header{display:flex;align-items:center;gap:.75rem;padding-top:2rem}
+header img{width:2.5rem;height:2.5rem;border-radius:.5rem}header a.name{color:inherit;font-weight:600;text-decoration:none}header a.lang{margin-left:auto}
+h1{font-size:clamp(1.75rem,1.3rem + 2vw,2.5rem);line-height:1.15;letter-spacing:-.02em;margin:2.5rem 0 1rem;text-wrap:balance}
+h2{font-size:1.25rem;line-height:1.3;margin:2.5rem 0 .5rem}h3{font-size:1.0625rem;margin:1.25rem 0 .25rem}p{margin:.5rem 0;text-wrap:pretty}ul{padding-left:1.25rem}li{margin:.25rem 0}
+a{color:var(--accent);text-underline-offset:.2em}a:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:.25rem}
+a.open{display:inline-block;margin:1.25rem 0;padding:.75rem 1.25rem;border-radius:.625rem;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none}
+footer{margin-top:3rem;padding-top:1.25rem;padding-bottom:3rem;border-top:1px solid var(--line);color:var(--soft)}
+</style>
+</head>
+<body>
+<header><img src="../icon.svg" alt="" width="40" height="40"><a class="name" href="../">ways</a><a class="lang" hreflang="fr" lang="fr" href="fr/">En français</a></header>
+<main>
+<h1>A map to get around, made from open data</h1>
+<p>ways answers the ordinary questions of a day in town: how do I get there, when is the next tram, is there a bike left at the station. It opens in a browser and can be added to the home screen of a phone.</p>
+<p>It relies on public information: the OpenStreetMap map, the timetables published by transport operators, and routing services run by volunteers. The app shows which service it calls, and what each one receives.</p>
+<p><a class="open" href="../">Open ways</a></p>
+<h2>Planning a trip</h2>
+<p>Give a start and an end, then compare public transport, car, bike and walking. A route can avoid steps, hills by bike, or motorways and tolls. When you set off, the map turns with you, the next turn is written large and can be spoken, and the route is worked out again if you leave it.</p>
+<h2>At the stop and in the street</h2>
+<ul>
+<li>next departures at a stop, marked live or scheduled, with delays and cancellations when the operator publishes them</li>
+<li>shared bikes and scooters available now</li>
+<li>cycle paths, stops and vehicles in service, as layers on the map</li>
+<li>shops, cafés, pharmacies and hotels around, with their opening hours when OpenStreetMap has them</li>
+</ul>
+<h2>Without a network</h2>
+<p>For a selection of large cities, ways downloads the timetables of the next days and the streets of the centre when you look up a place there. Trips in that area can then be computed on the phone. A local mode goes further and calls no service at all: the trip stays on your device, on the planned timetable only.</p>
+<h2>What is sent, and to whom</h2>
+<p>Both ends of a trip go to the service that computes it: Transitous for public transport, Valhalla for the rest. The text of a search goes to Photon, and the area you look at goes to OpenFreeMap, which draws the map. Your saved places, recent searches and settings stay in the browser. There is no account and no advertising.</p>
+<h2>Limits to know about</h2>
+<p>The services are kept up by volunteers and may be slow or unavailable. A network whose operator publishes no data is missing, and a shop can have closed since it was drawn on the map. Driving times do not take traffic jams into account. Check with the operator before the last train.</p>
+<h2>Questions</h2>
+<h3>Which cities are covered?</h3>
+<p>Bike, foot and car routes work wherever OpenStreetMap has the streets. Public transport works where the operator publishes its timetables and Transitous reads them, in many countries.</p>
+<h3>Is it an app from a store?</h3>
+<p>No. Open the page and choose “Add to home screen” in your browser. It then opens like an app.</p>
+<h3>Does ways follow my position?</h3>
+<p>Your browser asks before sharing it. It is used on the map, to rank search results near you, and as the start of a trip if you choose so. The author does not receive it.</p>
+<h3>Can I save my places?</h3>
+<p>Yes, on this device. To keep a real notebook of addresses with tags and lists, see spots.</p>
+</main>
+<footer>
+<p><a href="https://github.com/maxgfr/ways">Source code on GitHub</a>. Made by <a href="https://maxgfr.fr/">Maxime Golfier</a>.</p>
+<p>Other apps: <a href="https://spots.maxgfr.fr/">spots</a>, <a href="https://terravia.maxgfr.fr/">Terravia</a>, <a href="https://loyalty-card-vault.maxgfr.fr/">Loyalty Card Vault</a>, <a href="https://medoc-ai.maxgfr.fr/">Medoc</a>.</p>
+</footer>
+</body>
+</html>

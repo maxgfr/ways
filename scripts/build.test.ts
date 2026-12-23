@@ -20,6 +20,16 @@ describe("build", () => {
     expect(() => auditHtml('<script type="module" src="./index.js"></script>')).not.toThrow();
   });
 
+  test("auditHtml takes the site's own address and structured data, and nothing near them", () => {
+    const canonical = (href: string) => `<link rel="canonical" href="${href}" />`;
+    const data = (body: string) => `<script type="application/ld+json">${body}</script>`;
+    expect(() => auditHtml(canonical("https://ways.maxgfr.fr/"))).not.toThrow();
+    expect(() => auditHtml(canonical("https://ways.maxgfr.fr.example/"))).toThrow();
+    expect(() => auditHtml('<link rel="icon" href="https://ways.maxgfr.fr/" />')).toThrow();
+    expect(() => auditHtml(data('{"@type":"WebApplication"}'))).not.toThrow();
+    expect(() => auditHtml(data("alert(1)"))).toThrow();
+  });
+
   test("the service worker precaches the files and keeps map tiles", () => {
     const sw = serviceWorker(["assets/a.js", "fonts/f.woff2"], "abc");
     expect(sw).toContain('"ways-abc"');
@@ -55,6 +65,10 @@ describe("build", () => {
     expect(await open()).toBe("kept page");
     // The page that copies the data of the old address is left to the browser.
     expect(await open("https://ways.maxgfr.fr/move.html")).toBeUndefined();
+    // So is what search engines read.
+    for (const path of ["about/", "about/fr/", "robots.txt", "sitemap.xml", "og.png"]) {
+      expect(await open(`https://ways.maxgfr.fr/${path}`)).toBeUndefined();
+    }
   });
 
   /** Runs the service worker's code against a Cache Storage in memory. */
