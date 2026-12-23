@@ -34,7 +34,7 @@ import {
   type Turn,
   WALK_SPEED,
 } from "./graph";
-import { addDays, fromServiceTime, toServiceTime } from "./time";
+import { addDays, fromServiceTime, toServiceMinutes, toServiceTime } from "./time";
 
 export const DEVICE: Origin = { name: "This device", host: "device" };
 
@@ -322,11 +322,14 @@ function toItinerary(data: RegionData, c: Candidate, date: string, req: PlanRequ
  */
 export function planTransit(data: RegionData, req: PlanRequest, now: number): Itinerary[] {
   const speed = walkSpeed(req);
-  const asked = toServiceTime(req.time ?? now, data.timezone);
+  const asked = req.time ?? now;
+  const today = toServiceTime(asked, data.timezone);
   // A trip asked for in the small hours may still be on yesterday's timetable, past 24:00.
-  const days: { date: string; minutes: number }[] = [asked];
-  if (asked.minutes < 4 * 60)
-    days.unshift({ date: addDays(asked.date, -1), minutes: asked.minutes + 24 * 60 });
+  const dates = today.minutes < 4 * 60 ? [addDays(today.date, -1), today.date] : [today.date];
+  const days = dates.map((date) => ({
+    date,
+    minutes: toServiceMinutes(date, asked, data.timezone),
+  }));
 
   const origins = stopsNear(data.stops, req.from, speed, 6);
   const ends = stopsNear(data.stops, req.to, speed, 8);

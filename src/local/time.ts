@@ -1,7 +1,8 @@
 /**
- * Timetables count minutes from midnight on a service day, on the clocks of
- * the region. These helpers go between that and a moment in time, whatever
- * time zone the device is set to.
+ * Timetables count minutes from the start of a service day, which GTFS sets
+ * twelve hours before noon on the clocks of the region: midnight, except on the
+ * two days a year the clocks change, when it is an hour off. These helpers go
+ * between that and a moment in time, whatever time zone the device is set to.
  */
 
 export interface ServiceTime {
@@ -37,22 +38,32 @@ export function toServiceTime(ms: number, timeZone: string): ServiceTime {
   };
 }
 
-/**
- * The moment that is `minutes` after midnight of a service day in a time zone.
- * Minutes may pass 24 hours: a timetable's late runs belong to the day before.
- */
-export function fromServiceTime(date: string, minutes: number, timeZone: string): number {
+/** The moment a service day's minutes count from: twelve hours before its noon. */
+function serviceStart(date: string, timeZone: string): number {
   const [y = 1970, m = 1, d = 1] = date.split("-").map(Number);
-  const wanted = Date.UTC(y, m - 1, d) + minutes * 60_000;
+  const noon = Date.UTC(y, m - 1, d, 12);
   // What the zone's clocks show at a UTC instant, read back as if it were UTC, gives its offset.
   const shown = (ms: number): number => {
     const p = parts(ms, timeZone);
     return Date.UTC(p.year ?? y, (p.month ?? 1) - 1, p.day ?? 1, p.hour ?? 0, p.minute ?? 0);
   };
-  let guess = wanted;
+  let guess = noon;
   // Twice: the first offset may be the one from the other side of a clock change.
-  for (let i = 0; i < 2; i++) guess = wanted - (shown(guess) - guess);
-  return guess;
+  for (let i = 0; i < 2; i++) guess = noon - (shown(guess) - guess);
+  return guess - 12 * 3600_000;
+}
+
+/**
+ * The moment that is `minutes` into a service day in a time zone. Minutes may
+ * pass 24 hours: a timetable's late runs belong to the day before.
+ */
+export function fromServiceTime(date: string, minutes: number, timeZone: string): number {
+  return serviceStart(date, timeZone) + minutes * 60_000;
+}
+
+/** How many whole minutes into a service day a moment is: below 0 before it, past 24 hours after. */
+export function toServiceMinutes(date: string, ms: number, timeZone: string): number {
+  return Math.floor((ms - serviceStart(date, timeZone)) / 60_000);
 }
 
 /** The day `days` after a "YYYY-MM-DD" day. */
