@@ -1,6 +1,6 @@
 /**
  * Production build: Bun.build on index.html with hashed chunks and relative
- * paths (the site lives under /ways/), a CSP injected into the page, the
+ * paths (the site works at any address), a CSP injected into the page, the
  * MapLibre worker copied beside it, and a service worker that precaches every
  * file and keeps the map tiles it has seen.
  *
@@ -113,7 +113,7 @@ export function auditHtml(html: string, page = "index.html"): void {
   for (const m of html.matchAll(/\b(?:src|href)\s*=\s*"([^"]*)"/gi)) {
     const url = m[1] ?? "";
     if (/^(?:[a-z]+:)?\/\//i.test(url)) fail(`external URL in ${page}: ${url}`);
-    if (url.startsWith("/")) fail(`absolute path in ${page} (breaks the /ways/ base): ${url}`);
+    if (url.startsWith("/")) fail(`absolute path in ${page} (breaks any other base): ${url}`);
   }
 }
 
@@ -129,7 +129,7 @@ const CACHE = "ways-${version}";
 const TILES = "ways-tiles";
 const KEPT = "ways-tiles-kept";
 const PACKS = "ways-packs";
-// The caches of this worker's own versions, and nothing else that starts alike: the origin is shared.
+// The caches of this worker's own versions, and nothing else that starts alike: an origin can be shared.
 const VERSIONS = /^ways-[0-9a-f]{12}$/;
 const MAX_TILES = 4000;
 const FILES = ${JSON.stringify(["./", ...files.map((f) => `./${f}`)])};
@@ -188,6 +188,8 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
+  // The page that copies the data from the site's old address: never answered with the app's.
+  if (url.pathname.endsWith("/move.html")) return;
   // The page itself comes from the network when there is one, so a new version shows at once;
   // the copy kept here opens the app offline. Its scripts and styles are named by their content.
   if (e.request.mode === "navigate") {
@@ -196,7 +198,7 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  // Only ways' own cache: every page of maxgfr.github.io shares this origin's Cache Storage.
+  // Only ways' own cache: other sites can share an origin's Cache Storage, as on github.io.
   e.respondWith(
     caches.match(e.request, { cacheName: CACHE, ignoreSearch: true })
       // A script of the version before, whose name carries its content.
@@ -282,8 +284,11 @@ export async function build(opts: BuildOptions = {}): Promise<{ outdir: string; 
   auditHtml(html);
   await writeFile(path, html);
 
-  // 4. The service worker, over everything else (source maps excepted).
-  const files = (await listFiles(outdir)).filter((f) => f !== "index.html" && !f.endsWith(".map"));
+  // 4. The service worker, over everything else (except source maps, and move.html, which is only
+  // of use online).
+  const files = (await listFiles(outdir)).filter(
+    (f) => f !== "index.html" && f !== "move.html" && !f.endsWith(".map"),
+  );
   const hash = createHash("sha256");
   for (const f of [...files, "index.html"]) hash.update(f).update(await readFile(join(outdir, f)));
   await writeFile(join(outdir, "sw.js"), serviceWorker(files, hash.digest("hex").slice(0, 12)));

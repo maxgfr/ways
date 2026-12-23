@@ -1,7 +1,7 @@
 /**
  * Static server for the dev loop and the end-to-end tests. It serves the app
- * under /ways/ from dist/, and the regions under /ways/data/ from dist-data/,
- * where the deploy unpacks them.
+ * from dist/, at the root like the real site, and the regions under /data/ from
+ * dist-data/, where the deploy unpacks them.
  */
 import { join, normalize } from "node:path";
 
@@ -15,11 +15,11 @@ export function serveApp(opts: { port: number; dir: string; dataDir?: string }) 
       const url = new URL(req.url);
       let path = decodeURIComponent(url.pathname);
       let dir = opts.dir;
-      if (path.startsWith("/ways/data/")) {
+      if (path.startsWith("/data/")) {
         dir = dataDir;
-        path = path.slice("/ways/data".length);
-      } else path = path.replace(/^\/ways(?=\/|$)/, "");
-      if (path === "" || path.endsWith("/")) path += "index.html";
+        path = path.slice("/data".length);
+      }
+      if (path.endsWith("/")) path += "index.html";
       const file = Bun.file(join(dir, normalize(path).replace(/^(\.\.[/\\])+/, "")));
       if (!(await file.exists())) return new Response("Not found", { status: 404 });
       return new Response(file);
@@ -32,5 +32,5 @@ if (import.meta.main) {
     port: Number(process.env.PORT ?? 4317),
     dir: join(ROOT, "dist"),
   });
-  console.log(`serving dist/ on http://localhost:${server.port}/ways/`);
+  console.log(`serving dist/ on http://localhost:${server.port}/`);
 }

@@ -45,21 +45,30 @@ export function packsBase(): string {
 /**
  * Forgets the copies downloaded from where the files used to be served (a
  * site of their own, before they moved beside the app): the worker would no
- * longer find them. Returns the areas they belonged to, to download again.
+ * longer find them. The same for areas listed without any file: move.html
+ * brings the list from the site's old address, not the files. Returns the
+ * areas they belonged to, to download again.
  */
 export async function dropMovedCopies(): Promise<RegionInfo[]> {
   if (typeof caches === "undefined") return [];
   const base = packsBase();
+  // Read before the files: an area is listed only once its files are kept.
+  const listed = installed.value;
   const cache = await caches.open(PACKS_CACHE);
   const moved = new Set<string>();
+  const kept = new Set<string>();
   for (const request of await cache.keys()) {
-    if (request.url.startsWith(base)) continue;
     const id = request.url.split("/").at(-2);
+    if (request.url.startsWith(base)) {
+      if (id) kept.add(id);
+      continue;
+    }
     if (id) moved.add(id);
     await cache.delete(request);
   }
-  const lost = installed.value.filter((r) => moved.has(r.id));
-  if (lost.length > 0) changeInstalled((list) => list.filter((r) => !moved.has(r.id)));
+  const lost = listed.filter((r) => moved.has(r.id) || !kept.has(r.id));
+  const gone = new Set(lost.map((r) => r.id));
+  if (gone.size > 0) changeInstalled((list) => list.filter((r) => !gone.has(r.id)));
   return lost;
 }
 

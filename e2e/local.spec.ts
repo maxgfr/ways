@@ -3,7 +3,7 @@ import { fakeServices, setUp } from "./helpers";
 
 /**
  * Offline data, end to end, on Testville: a made-up area built by
- * data/fixture.ts and served at /ways/data/ like the real data. It arrives on
+ * data/fixture.ts and served at /data/ like the real data. It arrives on
  * its own when the user looks something up there; trips are then computed in
  * the browser. The fake services prove that local mode asks them nothing.
  */
@@ -103,7 +103,7 @@ test("a new download that fails says so, though an older copy is held", async ({
   await page.goto(`./#/place/${PLAGE}`);
   await expect(page.getByText(ARRIVED)).toBeVisible();
 
-  await page.route("**/ways/data/testville/**", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/data/testville/**", (route) => route.fulfill({ status: 503 }));
   await page.goto("./#/settings");
   await page.getByRole("button", { name: "Download the area on screen" }).click();
   await expect(page.getByText(/^The data could not be downloaded\./)).toBeVisible();

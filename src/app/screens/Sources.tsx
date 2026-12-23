@@ -62,7 +62,7 @@ const SOURCES: Source[] = [
   },
   {
     name: "ways",
-    host: () => "maxgfr.github.io/ways/data",
+    host: () => "ways.maxgfr.fr/data",
     use: "sources.data.use",
     sent: "sources.data.sent",
     link: "https://github.com/maxgfr/ways#offline-data",

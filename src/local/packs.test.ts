@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { install, PACKS_CACHE, type RegionInfo } from "./packs";
+import { dropMovedCopies, install, PACKS_CACHE, type RegionInfo } from "./packs";
 
-const BASE = "https://maxgfr.github.io/ways/";
+const BASE = "https://ways.maxgfr.fr/";
 const FILES = ["stops.bin.gz", "lines.json"];
 const region = (built: string): RegionInfo => ({
   id: "rennes",
@@ -106,6 +106,14 @@ test("an update the browser has no room for leaves nothing of itself behind", as
   refused = "lines.json";
   await expect(install(region("2"), () => {})).rejects.toThrow();
   expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
+});
+
+test("an area listed without its files, as after a move from the old address, is to download again", async () => {
+  expect(await dropMovedCopies()).toEqual([]);
+  expect(JSON.parse(list)).toHaveLength(1);
+  held.clear();
+  expect((await dropMovedCopies()).map((r) => r.id)).toEqual(["rennes"]);
+  expect(JSON.parse(list)).toEqual([]);
 });
 
 test("a complete update replaces the copy before", async () => {

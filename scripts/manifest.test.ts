@@ -25,7 +25,7 @@ async function pngSize(file: string): Promise<[number, number]> {
 
 describe("manifest", () => {
   test("installable: an id, a start, standalone, and the icons a phone asks for", () => {
-    expect(manifest.id).toBe("/ways/");
+    expect(manifest.id).toBe("/");
     expect(manifest.start_url).toBe("./");
     expect(manifest.display).toBe("standalone");
     const sizes = manifest.icons.filter((i) => i.type === "image/png").map((i) => i.sizes);

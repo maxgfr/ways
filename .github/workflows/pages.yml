@@ -55,7 +55,7 @@ jobs:
             gh release create data -R "$REPO" --prerelease --title "Offline data" --notes "Offline data."
           gh release upload data -R "$REPO" --clobber ways-data.tar.gz dist-data/index.json
           areas=$(jq length dist-data/index.json)
-          gh release edit data -R "$REPO" --notes "Offline data for $areas areas, built $(date -u '+%Y-%m-%d %H:%M') UTC by the nightly deploy and served at https://maxgfr.github.io/ways/data/. Rebuilt every night: do not link to a fixed copy."
+          gh release edit data -R "$REPO" --notes "Offline data for $areas areas, built $(date -u '+%Y-%m-%d %H:%M') UTC by the nightly deploy and served at https://ways.maxgfr.fr/data/. Rebuilt every night: do not link to a fixed copy."
 
   build:
     needs: data
@@ -102,7 +102,7 @@ jobs:
       - if: github.event_name != 'workflow_run' && !steps.tested.outputs.sha
         run: bun run test
       - run: bun run build
-      - name: Add the offline data from the release, under /ways/data/
+      - name: Add the offline data from the release, under /data/
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

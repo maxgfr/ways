@@ -30,7 +30,7 @@ No backend of its own: the page talks straight to community-run open services (T
 - Worldwide coverage through the online services. On-device routing wherever offline data exists: the biggest urban networks of the Mobility Database, discovered and rebuilt every night, never chosen by hand. The data downloads by itself where the user looks things up.
 - The map opens where the user is (position already allowed) or on their city from the device's time zone; no network is asked to guess.
 - Every third-party service is volunteer-run and best-effort. Any of them can be slow, rate-limited or down.
-- Sibling of `spots` on the same origin (`maxgfr.github.io`): storage and cache names are namespaced `ways`.
+- Served at the root of its own domain, `ways.maxgfr.fr`. Storage and cache names stay namespaced `ways`: the old address shared its origin with `spots`.
 
 ## Capabilities and Constraints
 

@@ -9,7 +9,7 @@
  *   bun data/build.ts <outdir>
  *
  * The output is a folder (index.json and one folder per region) that the
- * deploy serves at /ways/data/, beside the app. The nightly job is gentle with
+ * deploy serves at /data/, beside the app. The nightly job is gentle with
  * the services it reads and never fails as a whole: a region that cannot be
  * built today keeps its published files, the street networks are rebuilt a few
  * per night in rotation, and the run stops starting new work when its time is
@@ -55,7 +55,15 @@ const env = (name: string, fallback: number): number => {
   return Number.isFinite(v) && v > 0 ? v : fallback;
 };
 
-const SITE = process.env.WAYS_DATA_SITE ?? "https://maxgfr.github.io/ways/data/";
+/**
+ * Where the last run was published. The site's old address is asked when its own does not answer,
+ * as before its domain is set: without the last run, every area not built tonight would be lost.
+ */
+const SITES = process.env.WAYS_DATA_SITE
+  ? [process.env.WAYS_DATA_SITE]
+  : ["https://ways.maxgfr.fr/data/", "https://maxgfr.github.io/ways/data/"];
+/** The one of them that answered. */
+let site = "";
 const AGENT = "ways (https://github.com/maxgfr/ways)";
 /** Days of timetables per region. Rebuilt every night, so a few are enough. */
 const DAYS = 3;
@@ -103,18 +111,24 @@ async function download(url: string, to: string): Promise<void> {
 }
 
 async function previousIndex(): Promise<Published[]> {
-  try {
-    const res = await fetch(`${SITE}index.json`, { headers: { "User-Agent": AGENT } });
-    return res.ok ? ((await res.json()) as Published[]) : [];
-  } catch {
-    return [];
+  for (const address of SITES) {
+    try {
+      const res = await fetch(`${address}index.json`, { headers: { "User-Agent": AGENT } });
+      if (!res.ok) continue;
+      const index = (await res.json()) as Published[];
+      site = address;
+      return index;
+    } catch {
+      // Not reachable: the next address, if any.
+    }
   }
+  return [];
 }
 
 /** Copies files already published for a region. Returns false when one is missing. */
 async function reuse(id: string, files: string[], dir: string): Promise<boolean> {
   try {
-    for (const file of files) await download(`${SITE}${id}/${file}`, join(dir, file));
+    for (const file of files) await download(`${site}${id}/${file}`, join(dir, file));
     return true;
   } catch {
     return false;

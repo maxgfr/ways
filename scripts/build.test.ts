@@ -40,12 +40,12 @@ describe("build", () => {
         if (!online) throw new TypeError("offline");
         return new Response("fresh page");
       },
-      { origin: "https://maxgfr.github.io" },
+      { origin: "https://ways.maxgfr.fr" },
     );
-    const open = async () => {
+    const open = async (url = "https://ways.maxgfr.fr/") => {
       let answer: Promise<Response> | undefined;
       listeners.fetch?.({
-        request: { url: "https://maxgfr.github.io/ways/", method: "GET", mode: "navigate" },
+        request: { url, method: "GET", mode: "navigate" },
         respondWith: (r: Promise<Response>) => (answer = r),
       });
       return (await answer)?.text();
@@ -53,6 +53,8 @@ describe("build", () => {
     expect(await open()).toBe("fresh page");
     online = false;
     expect(await open()).toBe("kept page");
+    // The page that copies the data of the old address is left to the browser.
+    expect(await open("https://ways.maxgfr.fr/move.html")).toBeUndefined();
   });
 
   /** Runs the service worker's code against a Cache Storage in memory. */
