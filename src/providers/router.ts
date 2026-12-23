@@ -14,6 +14,8 @@ import { valhallaRouter } from "./valhalla";
 
 export interface PlanOutcome {
   itineraries: Itinerary[];
+  /** The online services the trip was sent to, whatever they answered, in the order tried. */
+  asked: string[];
   /** The services that were asked and did not answer, in the order they were tried. */
   failed: string[];
   /** True when the device was asked to route and no downloaded region covers the trip. */
@@ -50,13 +52,15 @@ export function chain(engine: Engine, req: PlanRequest, device: Router | null): 
 export async function planTrip(req: PlanRequest, engine: Engine): Promise<PlanOutcome> {
   const device = DEVICE_MODES.includes(req.mode) ? deviceLookup(req) : null;
   const routers = chain(engine, req, device);
+  const asked: string[] = [];
   const failed: string[] = [];
   for (const router of routers) {
+    if (router !== device) asked.push(router.origin.name);
     try {
       const itineraries = await router.plan(req);
       // An empty answer from the first choice still lets the next one try.
       if (itineraries.length > 0)
-        return { itineraries, failed, noRegion: false, noDeviceMode: false };
+        return { itineraries, asked, failed, noRegion: false, noDeviceMode: false };
     } catch (err) {
       if (isAbort(err)) throw err;
       failed.push(router.origin.name);
@@ -65,6 +69,7 @@ export async function planTrip(req: PlanRequest, engine: Engine): Promise<PlanOu
   const noDeviceMode = engine === "device" && !DEVICE_MODES.includes(req.mode);
   return {
     itineraries: [],
+    asked,
     failed,
     noRegion: engine === "device" && !device && !noDeviceMode,
     noDeviceMode,

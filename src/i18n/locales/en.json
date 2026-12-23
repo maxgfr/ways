@@ -32,6 +32,7 @@
   "dir.noDeviceMode": "Local mode: car directions need a connection. Switch the mode to Auto or Online in the settings.",
   "dir.origin": "Computed by {service} ({host}).",
   "dir.origin.device": "Computed on this device. Nothing was sent.",
+  "dir.origin.deviceAfter": "Computed on this device, after asking {services}.",
   "dir.direct": "Direct",
   "dir.transfers.one": "{n} change",
   "dir.transfers.other": "{n} changes",

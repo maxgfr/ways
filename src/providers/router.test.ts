@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { motisRouter } from "./motis";
 import { chain, onlineRouters, planTrip, setDeviceLookup } from "./router";
-import type { PlanRequest, Router } from "./types";
+import type { Itinerary, PlanRequest, Router } from "./types";
 
 const req = (mode: PlanRequest["mode"]): PlanRequest => ({
   from: { lat: 0, lng: 0, name: "A" },
@@ -28,13 +29,40 @@ describe("planTrip", () => {
     setDeviceLookup(() => device);
     const out = await planTrip(req("car"), "device");
     setDeviceLookup(() => null);
-    expect(out).toEqual({ itineraries: [], failed: [], noRegion: false, noDeviceMode: true });
+    expect(out).toEqual({
+      itineraries: [],
+      asked: [],
+      failed: [],
+      noRegion: false,
+      noDeviceMode: true,
+    });
   });
 
   test("in local mode, a bike trip without a region says so", async () => {
     const out = await planTrip(req("bike"), "device");
     expect(out.noRegion).toBe(true);
     expect(out.noDeviceMode).toBe(false);
+  });
+
+  test("a trip computed here says which services it was sent to first", async () => {
+    const trip = { id: "1", origin: device.origin } as Itinerary;
+    setDeviceLookup(() => ({ ...device, plan: async () => [trip] }));
+    const online = motisRouter.plan;
+    try {
+      motisRouter.plan = async () => [];
+      const unanswered = await planTrip(req("transit"), "auto");
+      expect(unanswered).toMatchObject({ itineraries: [trip], asked: ["Transitous"], failed: [] });
+      motisRouter.plan = async () => {
+        throw new Error("503");
+      };
+      const down = await planTrip(req("transit"), "auto");
+      expect(down).toMatchObject({ asked: ["Transitous"], failed: ["Transitous"] });
+      const local = await planTrip(req("transit"), "device");
+      expect(local).toMatchObject({ itineraries: [trip], asked: [] });
+    } finally {
+      motisRouter.plan = online;
+      setDeviceLookup(() => null);
+    }
   });
 });
 

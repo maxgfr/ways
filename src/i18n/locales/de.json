@@ -32,6 +32,7 @@
   "dir.noDeviceMode": "Lokaler Modus: Autorouten brauchen eine Verbindung. Stelle den Modus in den Einstellungen auf Auto oder Online.",
   "dir.origin": "Berechnet von {service} ({host}).",
   "dir.origin.device": "Auf diesem Gerät berechnet. Nichts wurde gesendet.",
+  "dir.origin.deviceAfter": "Auf diesem Gerät berechnet, nach einer Anfrage an {services}.",
   "dir.direct": "Direkt",
   "dir.transfers.one": "{n} Umstieg",
   "dir.transfers.other": "{n} Umstiege",

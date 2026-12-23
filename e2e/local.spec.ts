@@ -126,7 +126,12 @@ test("in Auto, the device answers when the services do not", async ({ page }) =>
   await expect(page.getByText(ARRIVED)).toBeVisible();
   await leaveTomorrowAtNine(page);
   await expect(page.locator(".itinerary").first()).toContainText("09:00 – 09:17");
-  await expect(page.getByText("Computed on this device. Nothing was sent.")).toBeVisible();
+  // The trip did leave the device: the list and the trip itself name who was asked.
+  const origin = page.getByText("Computed on this device, after asking Transitous.");
+  await expect(origin).toBeVisible();
+  await page.locator(".itinerary").first().click();
+  await expect(page.locator(".legs")).toBeVisible();
+  await expect(origin).toBeVisible();
 });
 
 test("in Local, a trip still open after a reload is computed again", async ({ page }) => {

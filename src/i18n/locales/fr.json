@@ -32,6 +32,7 @@
   "dir.noDeviceMode": "Mode local : les itinéraires en voiture demandent une connexion. Passe le mode sur Auto ou En ligne dans les réglages.",
   "dir.origin": "Calculé par {service} ({host}).",
   "dir.origin.device": "Calculé sur cet appareil. Rien n'a été envoyé.",
+  "dir.origin.deviceAfter": "Calculé sur cet appareil, après avoir interrogé {services}.",
   "dir.direct": "Direct",
   "dir.transfers.one": "{n} correspondance",
   "dir.transfers.other": "{n} correspondances",

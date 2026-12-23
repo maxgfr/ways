@@ -116,7 +116,7 @@ function refresh(): void {
       if (isAbort(err) || controller.signal.aborted) return;
       trips.value = {
         status: "done",
-        outcome: { itineraries: [], failed: [], noRegion: false, noDeviceMode: false },
+        outcome: { itineraries: [], asked: [], failed: [], noRegion: false, noDeviceMode: false },
       };
     })
     .finally(() => {

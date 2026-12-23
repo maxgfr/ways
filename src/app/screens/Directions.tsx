@@ -265,11 +265,14 @@ function ItineraryRow({ it, onOpen }: { it: Itinerary; onOpen: () => void }) {
   );
 }
 
-function OriginNote({ it }: { it: Itinerary }) {
+/** Where a trip was computed, and which services were `asked` for it before. */
+function OriginNote({ it, asked }: { it: Itinerary; asked: string[] }) {
   return (
     <p class="source-note">
       {it.origin.host === "device"
-        ? t("dir.origin.device")
+        ? asked.length > 0
+          ? t("dir.origin.deviceAfter", { services: asked.join(", ") })
+          : t("dir.origin.device")
         : t("dir.origin", { service: it.origin.name, host: it.origin.host })}
     </p>
   );
@@ -377,7 +380,7 @@ function LegBlock({ leg }: { leg: Leg }) {
   );
 }
 
-function Detail({ it, r }: { it: Itinerary; r: DirRoute }) {
+function Detail({ it, asked, r }: { it: Itinerary; asked: string[]; r: DirRoute }) {
   const last = it.legs[it.legs.length - 1];
   useEffect(() => requestSnap("half"), [it.id]);
   return (
@@ -416,7 +419,7 @@ function Detail({ it, r }: { it: Itinerary; r: DirRoute }) {
           </li>
         )}
       </ol>
-      <OriginNote it={it} />
+      <OriginNote it={it} asked={asked} />
     </div>
   );
 }
@@ -454,7 +457,7 @@ function Results({ r }: { r: DirRoute }) {
       </ul>
     );
   }
-  const { itineraries, failed, noRegion, noDeviceMode } = state.outcome;
+  const { itineraries, asked, failed, noRegion, noDeviceMode } = state.outcome;
   if (itineraries.length === 0) {
     return (
       <div class="stack">
@@ -494,17 +497,17 @@ function Results({ r }: { r: DirRoute }) {
           <ItineraryRow key={it.id} it={it} onOpen={() => go({ ...r, pick: i })} />
         ))}
       </ul>
-      {first && <OriginNote it={first} />}
+      {first && <OriginNote it={first} asked={asked} />}
     </>
   );
 }
 
 export function Directions({ r }: { r: DirRoute }) {
   const state = trips.value;
-  const picked =
-    r.pick !== null && state.status === "done" ? state.outcome.itineraries[r.pick] : null;
+  const outcome = state.status === "done" ? state.outcome : null;
+  const picked = r.pick !== null ? outcome?.itineraries[r.pick] : null;
   useEffect(() => requestSnap("half"), []);
-  if (picked) return <Detail it={picked} r={r} />;
+  if (outcome && picked) return <Detail it={picked} asked={outcome.asked} r={r} />;
   return (
     <div class="stack">
       <h2 class="sr-only">{t("dir.title")}</h2>
