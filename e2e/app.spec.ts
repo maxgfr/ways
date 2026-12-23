@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fakeTrip } from "../src/providers/fixtures";
 import { fakeServices, GARE, KENNEDY, REPUBLIQUE, setUp } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -41,6 +42,41 @@ test("search finds stops and places, and opens a stop with its departures", asyn
   // Opening a departure lists the rest of its run.
   await departures.nth(0).getByRole("button").click();
   await expect(page.locator(".calls")).toContainText("J.F. Kennedy");
+});
+
+test("the run of a departure closed since does not replace the one open", async ({ page }) => {
+  await fakeServices(page);
+  // The first run asked for is the last to be answered.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  let answered = () => {};
+  const done = new Promise<void>((resolve) => {
+    answered = resolve;
+  });
+  await page.route(/transitous\.org\/api\/v6\/trip\?/, async (route) => {
+    const id = new URL(route.request().url()).searchParams.get("tripId");
+    const run = fakeTrip(Date.now());
+    const leg = run.legs[0] as { to: { name: string } };
+    leg.to = { ...leg.to, name: `End of ${id}` };
+    if (id === "fake-trip-a") await held;
+    const headers = { "access-control-allow-origin": "*" };
+    // The page may have given the request up by then.
+    await route.fulfill({ json: run, headers }).catch(() => {});
+    if (id === "fake-trip-a") answered();
+  });
+  await page.goto(`./#/stop/${REPUBLIQUE}`);
+  const departures = page.locator(".departures > li");
+  await departures.nth(0).getByRole("button").click();
+  await departures.nth(1).getByRole("button").click();
+  await expect(page.locator(".calls")).toContainText("End of fake-trip-11");
+
+  answer();
+  await done;
+  // Time for the page to show it, had it kept it.
+  await page.waitForTimeout(500);
+  await expect(page.locator(".calls")).toContainText("End of fake-trip-11");
 });
 
 test("an address typed in the search comes first, and Enter opens it", async ({ page }) => {

@@ -3,7 +3,7 @@
  * visible. A time from a live feed is marked live; the others are the
  * timetable's and say so. Opening a departure draws its line on the map.
  */
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { formatTime, minutesUntil, t } from "../../i18n";
 import { departures, SERVICE, trip } from "../../providers/motis";
 import type { Alert, Departure, Leg, Point } from "../../providers/types";
@@ -125,6 +125,8 @@ export function Stop({ point }: { point: Point }) {
   const [now, setNow] = useState(Date.now());
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [run, setRun] = useState<Leg | null | "loading" | "error">(null);
+  /** The run being asked for: the one of the departure open now, or none. */
+  const asking = useRef<AbortController | null>(null);
   const [name, rest] = labelParts(point.name);
   const key = point.stopId ?? `${point.lat},${point.lng}`;
 
@@ -162,11 +164,13 @@ export function Stop({ point }: { point: Point }) {
       clearInterval(refresh);
       clearInterval(clock);
       document.removeEventListener("visibilitychange", load);
+      asking.current?.abort();
       shownTrip.value = null;
     };
   }, [key]);
 
   const toggle = (d: Departure, k: string) => {
+    asking.current?.abort();
     if (openKey === k) {
       setOpenKey(null);
       shownTrip.value = null;
@@ -179,12 +183,17 @@ export function Stop({ point }: { point: Point }) {
       return;
     }
     setRun("loading");
-    trip(d.tripId)
+    const mine = new AbortController();
+    asking.current = mine;
+    trip(d.tripId, mine.signal)
       .then((leg) => {
+        if (mine.signal.aborted) return;
         setRun(leg);
         shownTrip.value = leg;
       })
-      .catch(() => setRun("error"));
+      .catch(() => {
+        if (!mine.signal.aborted) setRun("error");
+      });
   };
 
   const upcoming = (list ?? []).filter((d) => d.time >= now - 60_000);
