@@ -712,6 +712,14 @@ fieldset {
   display: none;
 }
 
+/* On a narrow phone the last button was cut off by a few pixels. */
+@media (max-width: 380px) {
+  .actions .btn {
+    gap: 6px;
+    padding: 0 11px;
+  }
+}
+
 /* With a mouse a hidden scroller just looks cut off: the buttons wrap instead. */
 @media (pointer: fine) {
   .actions {

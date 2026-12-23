@@ -41,7 +41,7 @@ export function setVoice(on: boolean): void {
   try {
     localStorage.setItem(VOICE_KEY, on ? "on" : "off");
   } catch {}
-  if (!on) speechSynthesis?.cancel();
+  if (!on && typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }
 
 /** The sentence for an instruction, as shown and as spoken. */
@@ -101,6 +101,11 @@ async function keepAwake(): Promise<void> {
   try {
     lock = (await navigator.wakeLock?.request("screen")) ?? null;
   } catch {
+    lock = null;
+  }
+  // Guidance may have ended while the browser was answering.
+  if (!guided.peek()) {
+    void lock?.release().catch(() => {});
     lock = null;
   }
 }
