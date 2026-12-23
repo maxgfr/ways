@@ -7,7 +7,8 @@ async function savedView(page: Page): Promise<{ lng: number; lat: number; zoom: 
   await expect
     .poll(async () => {
       view = await page.evaluate(() => JSON.parse(localStorage.getItem("ways:prefs") ?? "{}").view);
-      return view !== null;
+      // Undefined, not null, while the preferences are saved without a position.
+      return Boolean(view);
     })
     .toBe(true);
   return view as unknown as { lng: number; lat: number; zoom: number };
