@@ -160,6 +160,13 @@ function changeInstalled(change: (list: RegionInfo[]) => RegionInfo[]): void {
   installed.value = list;
 }
 
+// An area removed or updated in another tab: its files are gone, so this tab must stop using them.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === INSTALLED_KEY || e.key === null) installed.value = readInstalled();
+  });
+}
+
 export function contains(region: Pick<RegionInfo, "bbox">, lat: number, lng: number): boolean {
   const [w, s, e, n] = region.bbox;
   return lng >= w && lng <= e && lat >= s && lat <= n;

@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
-import { dropMovedCopies, install, PACKS_CACHE, type RegionInfo } from "./packs";
+import { dropMovedCopies, install, PACKS_CACHE, type RegionInfo, remove } from "./packs";
 
 const BASE = "https://ways.maxgfr.fr/";
 const FILES = ["stops.bin.gz", "lines.json"];
@@ -120,4 +120,31 @@ test("a complete update replaces the copy before", async () => {
   served = "2";
   await install(region("2"), () => {});
   expect(contents()).toEqual(["lines.json of 2", "stops.bin.gz of 2"]);
+});
+
+test("an area removed or updated in another tab is not used here as it was", async () => {
+  const listeners: ((e: { key: string | null }) => void)[] = [];
+  const before = globalThis.window;
+  Object.assign(globalThis, {
+    window: { addEventListener: (_type: string, run: () => void) => listeners.push(run) },
+  });
+  try {
+    // A copy of the module of its own, as a second tab has.
+    const second = (await import(`${"./packs"}?second-tab`)) as typeof import("./packs");
+    const trip = { from: { lat: 48.1, lng: -1.6 }, to: { lat: 48.2, lng: -1.7 } };
+    const ask = () => second.regionFor(trip as Parameters<typeof second.regionFor>[0]);
+    const told = () => {
+      for (const run of listeners) run({ key: "ways:regions" });
+    };
+    expect(ask()?.built).toBe("1");
+    served = "2";
+    await install(region("2"), () => {});
+    told();
+    expect(ask()?.built).toBe("2");
+    await remove("rennes");
+    told();
+    expect(ask()).toBeNull();
+  } finally {
+    Object.assign(globalThis, { window: before });
+  }
 });
