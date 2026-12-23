@@ -3,7 +3,7 @@
  * the layers shown, the routing engine and the service addresses. Kept in this
  * browser only, under one localStorage key.
  */
-import { computed, effect, signal } from "@preact/signals";
+import { batch, computed, effect, signal } from "@preact/signals";
 
 export type Theme = "system" | "light" | "dark";
 
@@ -156,6 +156,9 @@ function readPrefs(): Prefs {
 
 const initial = typeof window === "undefined" ? parsePrefs(null) : readPrefs();
 
+/** The preferences as last written or read by this tab. */
+let known: Prefs = initial;
+
 export const theme = signal<Theme>(initial.theme);
 export const lastView = signal<View | null>(initial.view);
 export const layers = signal<Layers>(initial.layers);
@@ -230,8 +233,30 @@ if (typeof window !== "undefined") {
       autoRegions: autoRegions.value,
       keepRecents: keepRecents.value,
     };
+    // Only what changed in this tab is written: another tab may have changed the rest since.
+    const mine = Object.fromEntries(
+      Object.entries(prefs).filter(([key, value]) => value !== known[key as keyof Prefs]),
+    );
+    if (Object.keys(mine).length === 0) return;
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ ...readPrefs(), ...mine }));
+      known = prefs;
     } catch {}
+  });
+  // What another tab chooses holds here too, such as "no service is called". Each tab keeps its
+  // own map view.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== PREFS_KEY || !e.newValue) return;
+    const theirs = { ...readPrefs(), view: lastView.peek() };
+    known = theirs;
+    batch(() => {
+      theme.value = theirs.theme;
+      layers.value = theirs.layers;
+      engine.value = theirs.engine;
+      endpoints.value = theirs.endpoints;
+      travel.value = theirs.travel;
+      autoRegions.value = theirs.autoRegions;
+      keepRecents.value = theirs.keepRecents;
+    });
   });
 }
