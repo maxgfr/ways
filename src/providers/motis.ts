@@ -365,7 +365,10 @@ async function planOnce(req: PlanRequest, useStops: boolean): Promise<Itinerary[
   // A walk that beats every ride is worth showing beside them.
   const best = Math.min(...itineraries.map((it) => it.duration), Infinity);
   const walks = direct.filter((d) => d.duration <= Math.max(best, 20 * 60));
-  return [...itineraries, ...walks].sort((a, b) => a.end - b.end);
+  // To be somewhere by a time: the trip that leaves last comes first, as on this device.
+  return [...itineraries, ...walks].sort((a, b) =>
+    req.arriveBy ? b.start - a.start : a.end - b.end,
+  );
 }
 
 /** Trips between two points. A stop id the server no longer knows falls back to its position. */

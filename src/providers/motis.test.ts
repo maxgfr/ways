@@ -12,6 +12,7 @@ import {
   groupStops,
   hexColor,
   nameEnds,
+  plan,
   toDeparture,
   toItinerary,
   toLiveTrip,
@@ -147,6 +148,27 @@ describe("toItinerary", () => {
     expect(bare.legs[0]?.path).toEqual([]);
     expect(bare.id).toBe("api.transitous.org:0:3");
     expect(toItinerary(null, origin).legs).toEqual([]);
+  });
+});
+
+describe("plan", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  test("the first to arrive comes first; to arrive by a time, the last to leave does", async () => {
+    const trips = [20, 0, 10].flatMap((min) => fakePlan(NOW + min * 60_000).itineraries);
+    globalThis.fetch = (async () =>
+      Response.json({ direct: [], itineraries: trips })) as unknown as typeof fetch;
+    const at = { name: "A", lat: 48.1, lng: -1.67 };
+    const to = { name: "B", lat: 48.12, lng: -1.71 };
+    const starts = async (when: { time?: number; arriveBy?: boolean }) =>
+      (await plan({ mode: "transit", from: at, to, ...when })).map(
+        (it) => (it.start - NOW) / 60_000,
+      );
+    expect(await starts({})).toEqual([1, 11, 21]);
+    expect(await starts({ time: NOW + 60 * 60_000, arriveBy: true })).toEqual([21, 11, 1]);
   });
 });
 
