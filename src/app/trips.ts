@@ -77,17 +77,23 @@ export function retryTrips(): void {
   refresh();
 }
 
+/** Gives up the request on its way: its answer is for a trip no longer asked for. */
+function forgetRunning(): void {
+  running?.abort();
+  running = null;
+  runningKey = "";
+}
+
 function refresh(): void {
   const r = route.value;
   if (r.name !== "dir" || !r.to) {
-    running?.abort();
-    running = null;
-    runningKey = "";
+    forgetRunning();
     if (trips.peek().status !== "idle") trips.value = { status: "idle" };
     return;
   }
   const from = resolveFrom(r.from, userPosition.value);
   if (!from) {
+    forgetRunning();
     trips.value = { status: "need-position" };
     return;
   }

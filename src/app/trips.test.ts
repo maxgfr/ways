@@ -117,4 +117,44 @@ describe("startTrips", () => {
     await settled();
     expect(asked).toHaveLength(3);
   });
+
+  /** A device that answers when told to. */
+  function slowDevice(): { answer: (() => void)[] } {
+    const answer: (() => void)[] = [];
+    const origin = { name: "This device", host: "device" };
+    setDeviceLookup(() => ({
+      origin,
+      modes: ["walk"],
+      plan: (req) => {
+        asked.push(req);
+        const id = String(asked.length);
+        return new Promise((resolve) => {
+          answer.push(() =>
+            resolve([{ id, start: 0, end: 60_000, duration: 60, transfers: 0, legs: [], origin }]),
+          );
+        });
+      },
+    }));
+    return { answer };
+  }
+
+  test("from where the user is, before the position is known, an older answer is not shown", async () => {
+    const { answer } = slowDevice();
+    route.value = { name: "dir", from: a, to: b, mode: "walk", pick: null };
+    stop = startTrips();
+    await settled();
+    expect(asked).toHaveLength(1);
+    route.value = { name: "dir", from: null, to: b, mode: "walk", pick: null };
+    expect(shown()).toBe("need-position");
+    answer[0]?.();
+    await settled();
+    expect(shown()).toBe("need-position");
+
+    userPosition.value = [-1.68, 48.13];
+    await settled();
+    answer[1]?.();
+    await settled();
+    expect(shown()).toBe("2");
+    expect(asked[1]?.from).toMatchObject({ lat: 48.13 });
+  });
 });
