@@ -2,6 +2,8 @@
 
 A map of how to get around, built only on open data. Search a place, get directions by public transport, bike or foot, see the next departures at a stop, find a shared bike, follow the cycle paths.
 
+[![Demo: a trip across Rennes is planned by metro, then by bike, and the map guides the ride turn by turn](docs/demo.webp)](https://ways.maxgfr.fr/)
+
 **[ways.maxgfr.fr](https://ways.maxgfr.fr/)**
 
 No account, no server, no API key, no tracking. ways is a static page: your browser talks straight to community-run open services, and the app says which one it is calling.
