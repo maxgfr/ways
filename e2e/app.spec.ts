@@ -601,6 +601,25 @@ test("in local mode, the search offers to look addresses up online", async ({ pa
   );
 });
 
+test("the French page opens the app in French for that visit, and a language picked there wins", async ({
+  page,
+}) => {
+  await fakeServices(page);
+  const html = page.locator("html");
+  await page.goto("./about/fr/index.html");
+  await page.getByRole("link", { name: "Ouvrir ways" }).click();
+  await expect(html).toHaveAttribute("lang", "fr");
+  expect(await page.evaluate(() => localStorage.getItem("ways:lang"))).toBe("en");
+  await page.goto("./?lang=fr&kept=1#/settings");
+  await expect(html).toHaveAttribute("lang", "fr");
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(page).toHaveURL(/\?kept=1/);
+  await page.reload();
+  await expect(html).toHaveAttribute("lang", "en");
+  await page.goto("./?lang=xx");
+  await expect(html).toHaveAttribute("lang", "en");
+});
+
 test.describe("a browser set to German", () => {
   test.use({ locale: "de-DE" });
 

@@ -48,6 +48,7 @@ export function PlaceActions({
           class="btn"
           onClick={() => {
             const link = new URL(location.href);
+            link.searchParams.delete("lang");
             link.hash =
               kind === "stop"
                 ? href({ name: "stop", point })
