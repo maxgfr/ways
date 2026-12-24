@@ -242,6 +242,28 @@ describe("planTransit", () => {
     expect(planned("footway", true)).toBe(1);
   });
 
+  test("the night the clocks go forward, yesterday's last rides are still offered", () => {
+    // 27:30 on the Saturday is 04:30 on the Sunday's clocks, which have skipped an hour.
+    const asked = Date.parse("2026-03-29T02:20:00Z");
+    const stop = (name: string) => data.stops.findStopsByName(name, 1)[0] as Stop;
+    const ride = {
+      from: stop("Gare"),
+      to: stop("Plage"),
+      route: { type: 3, name: "N1" },
+      departureTime: 27 * 60 + 30,
+      arrivalTime: 27 * 60 + 45,
+    };
+    const route = {
+      legs: [ride],
+      departureTime: () => ride.departureTime,
+      arrivalTime: () => ride.arrivalTime,
+    };
+    const router = { rangeRoute: () => ({ routes: () => [route] }) } as unknown as Router;
+    const night = { ...data, router: (date: string) => (date === "2026-03-28" ? router : null) };
+    const [trip] = plan(night, req({ time: asked }), asked);
+    expect(trip?.start).toBe(Date.parse("2026-03-29T02:30:00Z"));
+  });
+
   test("a day the region does not cover, or a place with no stop near, is no trip", () => {
     const later = fromServiceTime("2027-03-01", 8 * 60, "Europe/Paris");
     expect(plan(data, req({ time: later }), NOW)).toEqual([]);

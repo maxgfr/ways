@@ -345,8 +345,12 @@ export function planTransit(data: RegionData, req: PlanRequest, now: number): It
   // Timetables count whole minutes: a ride at 08:00 has left at 08:00:40.
   const asked = req.arriveBy ? wanted : Math.ceil(wanted / 60_000) * 60_000;
   const today = toServiceTime(asked, data.timezone);
-  // A trip asked for in the small hours may still be on yesterday's timetable, past 24:00.
-  const dates = today.minutes < 4 * 60 ? [addDays(today.date, -1), today.date] : [today.date];
+  // A trip asked for in the small hours may still be on yesterday's timetable, past 24:00. The
+  // night the clocks go forward, 04:30 on the clock is only 27:30 there.
+  const yesterday = addDays(today.date, -1);
+  const small =
+    today.minutes < 4 * 60 || toServiceMinutes(yesterday, asked, data.timezone) < 28 * 60;
+  const dates = small ? [yesterday, today.date] : [today.date];
 
   const walkBetween = (from: Point, to: Point): Walk | null => {
     const walk = streetLeg(data, from, to, "walk", 0, req);
