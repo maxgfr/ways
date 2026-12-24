@@ -196,12 +196,15 @@ export function parseChanges(raw: unknown): Change[] {
 
 const WAITING_KEY = "ways:waiting";
 
+/** What was taken over and is not written yet: it stays there meanwhile, as this page may end too. */
+let taken = "";
+
 /** The changes a page left behind when it closed, taken over by this one. */
 function leftBehind(): Change[] {
   try {
     const raw = localStorage.getItem(WAITING_KEY);
-    if (!raw) return [];
-    localStorage.removeItem(WAITING_KEY);
+    if (!raw || raw === taken) return [];
+    taken = raw;
     // Recents may have been turned off since.
     return parseChanges(JSON.parse(raw)).filter((c) => c.do !== "remember" || keepRecents.peek());
   } catch {
@@ -236,6 +239,15 @@ async function stored(changes: Change[]): Promise<Doc> {
   });
 }
 
+/** What was taken over is written: unless another page left more since, nothing waits any longer. */
+function nothingLeft(text: string): void {
+  if (!text) return;
+  if (taken === text) taken = "";
+  try {
+    if (localStorage.getItem(WAITING_KEY) === text) localStorage.removeItem(WAITING_KEY);
+  } catch {}
+}
+
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("ways-kept");
 /** Changes made here and not written yet: they wait for as long as the browser refuses. */
 let pending: Change[] = [];
@@ -257,7 +269,9 @@ async function sync(): Promise<void> {
     while (again) {
       again = false;
       const batch = pending;
+      const text = taken;
       const next = await stored(batch);
+      nothingLeft(text);
       pending = pending.slice(batch.length);
       doc.value = pending.reduce(applied, next);
       storageError.value = false;

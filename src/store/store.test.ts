@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   applied,
   type Change,
@@ -125,5 +125,72 @@ describe("changes a closing page leaves for the next one", () => {
     const next: Change = { do: "remember", entry: { kind: "place", point: b, at: 6 } };
     const kept = applied(applied(read, next), { do: "forgetAll", at: 5 });
     expect(kept.recents.map((r) => r.point.name)).toEqual(["B"]);
+  });
+});
+
+describe("a page opened after one that closed in the middle of a write", () => {
+  const WAITING = "ways:waiting";
+  const left = JSON.stringify([
+    { do: "save", entry: { id: "1", kind: "place", point: a, savedAt: 1 } },
+  ]);
+  const names = ["window", "document", "localStorage", "indexedDB"] as const;
+  const real = names.map((name) => [name, Reflect.get(globalThis, name)] as const);
+  const local = new Map<string, string>();
+  /** The database: it answers when told to. */
+  let ready = () => {};
+  let kept: string | undefined;
+
+  beforeEach(() => {
+    local.clear();
+    kept = undefined;
+    const db = {
+      transaction: () => {
+        const tx: { oncomplete?: () => void; objectStore: () => object } = {
+          objectStore: () => ({
+            get: () => {
+              const read: { result: string | undefined; onsuccess?: () => void } = { result: kept };
+              setTimeout(() => {
+                read.onsuccess?.();
+                setTimeout(() => tx.oncomplete?.(), 0);
+              }, 0);
+              return read;
+            },
+            put: (text: string) => {
+              kept = text;
+            },
+          }),
+        };
+        return tx;
+      },
+    };
+    Object.assign(globalThis, {
+      window: { addEventListener: () => {} },
+      document: { addEventListener: () => {} },
+      localStorage: {
+        getItem: (key: string) => local.get(key) ?? null,
+        setItem: (key: string, value: string) => void local.set(key, value),
+        removeItem: (key: string) => void local.delete(key),
+      },
+      indexedDB: {
+        open: () => {
+          const request: { result: object; onsuccess?: () => void } = { result: db };
+          ready = () => request.onsuccess?.();
+          return request;
+        },
+      },
+    });
+  });
+  afterAll(() => void Object.assign(globalThis, Object.fromEntries(real)));
+
+  test("what was left behind stays until it is written, in case this page ends too", async () => {
+    local.set(WAITING, left);
+    await import(`${"./store"}?after-a-close`);
+    expect(local.get(WAITING)).toBe(left);
+    expect(kept).toBeUndefined();
+
+    ready();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(JSON.parse(kept ?? "{}").saved).toHaveLength(1);
+    expect(local.has(WAITING)).toBe(false);
   });
 });
