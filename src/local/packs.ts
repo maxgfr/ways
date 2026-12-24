@@ -231,8 +231,10 @@ export async function install(
     changeInstalled((list) => [...list.filter((r) => r.id !== region.id), region]);
   } catch (err) {
     // Only what this download added: a file that was there may belong to the copy in use, and a
-    // refused write leaves it as it was.
-    for (const [key] of files) if (!before.has(key)) await cache.delete(key);
+    // refused write leaves it as it was. Another tab may have finished the same download meanwhile:
+    // the files are then its own.
+    if (!readInstalled().some((r) => r.id === region.id && r.built === region.built))
+      for (const [key] of files) if (!before.has(key)) await cache.delete(key);
     throw err;
   }
   // Files of the copy this one replaces, such as timetables for days now past.

@@ -108,6 +108,25 @@ test("an update the browser has no room for leaves nothing of itself behind", as
   expect(contents()).toEqual(["lines.json of 1", "stops.bin.gz of 1"]);
 });
 
+test("a download that fails leaves the files of the same one another tab finished meanwhile", async () => {
+  served = "2";
+  const cache = await caches.open(PACKS_CACHE);
+  const { put } = cache;
+  // The other tab finishes while this one writes its last file, which the browser then refuses.
+  cache.put = async (url, res) => {
+    if (!String(url).includes("lines.json")) return put(url, res);
+    cache.put = put;
+    await install(region("2"), () => {});
+    throw new DOMException("full", "QuotaExceededError");
+  };
+  try {
+    await expect(install(region("2"), () => {})).rejects.toThrow();
+  } finally {
+    cache.put = put;
+  }
+  expect(contents()).toEqual(["lines.json of 2", "stops.bin.gz of 2"]);
+});
+
 test("an area listed without its files, as after a move from the old address, is to download again", async () => {
   expect(await dropMovedCopies()).toEqual([]);
   expect(JSON.parse(list)).toHaveLength(1);
