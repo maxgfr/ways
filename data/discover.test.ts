@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { type Candidate, candidates, choose, diagonalKm, measure } from "./discover";
+import { afterEach, describe, expect, test } from "bun:test";
+import { discover } from "./build";
+import { CATALOG_URL, type Candidate, candidates, choose, diagonalKm, measure } from "./discover";
 
 const HEADER =
   "id,data_type,entity_type,location.country_code,location.subdivision_name,location.municipality,provider,is_official,name,note,feed_contact_email,static_reference,urls.direct_download,urls.authentication_type,urls.authentication_info,urls.api_key_parameter_name,urls.latest,urls.license,location.bounding_box.minimum_latitude,location.bounding_box.maximum_latitude,location.bounding_box.minimum_longitude,location.bounding_box.maximum_longitude,location.bounding_box.extracted_on,status,features,redirect.id,redirect.comment";
@@ -98,5 +99,34 @@ describe("measure", () => {
 describe("diagonalKm", () => {
   test("a box of 0.2° by 0.3° near 48° N is about 30 km across", () => {
     expect(Math.round(diagonalKm([-1.85, 48, -1.55, 48.2]))).toBe(31);
+  });
+});
+
+describe("discover", () => {
+  const real = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = real;
+  });
+  /** The world, where the feeds of `down` do not answer. */
+  const world = (published: string[], down: string[]) => {
+    globalThis.fetch = (async (input: string) => {
+      if (input === CATALOG_URL) return new Response(CSV);
+      if (input.endsWith("/index.json")) return Response.json(published.map((id) => ({ id })));
+      if (down.some((id) => input.includes(`/${id}/`))) return new Response("", { status: 503 });
+      return new Response(null, { headers: { "content-length": "1000" } });
+    }) as unknown as typeof fetch;
+  };
+
+  test("a published area whose feed does not answer tonight keeps its place", async () => {
+    world(["mdb-2"], ["mdb-2"]);
+    expect((await discover(10)).map((r) => r.id)).toContain("mdb-2");
+    // One that was never published still waits for its feed to answer.
+    world([], ["mdb-2"]);
+    expect((await discover(10)).map((r) => r.id)).not.toContain("mdb-2");
+  });
+
+  test("no feed at all is a failure, not a site without areas", async () => {
+    world([], ["mdb-1", "mdb-2", "mdb-3"]);
+    await expect(discover(10)).rejects.toThrow();
   });
 });

@@ -374,9 +374,15 @@ export async function discover(limit: number): Promise<RegionSpec[]> {
     const size = Number(head.headers.get("content-length"));
     return head.ok && size > 0 ? size : undefined;
   });
+  // A feed that does not answer tonight does not take a published area off the site: it keeps
+  // its place, and buildAll its files.
+  const published = new Set((await previousIndex()).map((r) => r.id));
+  for (const c of list) if (!c.bytes && published.has(c.id)) c.bytes = MAX_FEED_BYTES;
   const small = list.filter((c) => (c.bytes ?? 0) <= MAX_FEED_BYTES);
   log(`${list.length} urban feeds in the catalogue, ${small.length} small enough`);
-  return choose(small, limit).map(toSpec);
+  const chosen = choose(small, limit);
+  if (chosen.length === 0) throw new Error("no feed answers: nothing to publish");
+  return chosen.map(toSpec);
 }
 
 if (import.meta.main) {
