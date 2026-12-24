@@ -121,9 +121,18 @@ export function guide(
   now: number,
   hint?: number,
 ): Guidance | null {
-  const on = snap(course.path, pos, hint);
+  let on = snap(course.path, pos, hint);
   if (!on) return null;
-  const i = legAt(course, on.along);
+  let i = legAt(course, on.along);
+  if (endsAtStop(course, i)) {
+    // This close to a stop, it is made: a way back by the same street starts here, even for
+    // someone who turns round a few metres before the end.
+    const { start, length } = course.legs[i] as CourseLeg;
+    if (start + length - on.along <= ARRIVED_M && on.offset < 40) {
+      on = snap(course.path, pos, start + length + ARRIVED_M) ?? on;
+      i = legAt(course, on.along);
+    }
+  }
   const c = course.legs[i] as CourseLeg;
   const leg = c.leg;
   const local = Math.min(c.length, Math.max(0, on.along - c.start));

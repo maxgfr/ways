@@ -173,4 +173,14 @@ describe("guide, with a stop on the way", () => {
     expect(back?.arrived).toBe(false);
     expect(guide(course, [2, 48], T0, course.total * 0.95)?.arrived).toBe(true);
   });
+
+  test("turning back a few metres before the stop counts as making it", () => {
+    let along = 0;
+    const seen = [48, 48.001, 48.00197, 48.0018, 48.001, 48].map((lat) => {
+      const g = guide(course, [2, lat], T0, along);
+      along = g?.along ?? 0;
+      return g?.arrived ? "home" : g?.legIndex;
+    });
+    expect(seen).toEqual([0, 0, 1, 1, 1, "home"]);
+  });
 });
