@@ -165,10 +165,29 @@ function trim() {
   }).finally(() => { trimming = null; });
   return trimming;
 }
+// The map data is published again every week, at addresses that carry its version: without a network,
+// a tile of the version before is the one there is.
+async function olderTile(req) {
+  const place = (url) => url.replace(/\\/(planet|natural_earth)\\/[^/]+\\//, "/$1/");
+  const wanted = place(req.url);
+  if (wanted === req.url) return undefined;
+  for (const name of [KEPT, TILES]) {
+    const c = await caches.open(name);
+    const key = (await c.keys()).findLast((k) => place(k.url) === wanted);
+    if (key) return c.match(key);
+  }
+}
 async function tile(req) {
   const hit = (await caches.match(req, { cacheName: KEPT })) || (await caches.match(req, { cacheName: TILES }));
   if (hit) return hit;
-  const res = await fetch(req);
+  let res;
+  try {
+    res = await fetch(req);
+  } catch (err) {
+    const older = await olderTile(req);
+    if (older) return older;
+    throw err;
+  }
   if (res.ok) {
     const copy = res.clone();
     caches.open(TILES).then((c) => c.put(req, copy)).then(trim);

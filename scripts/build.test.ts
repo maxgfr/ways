@@ -157,6 +157,48 @@ describe("build", () => {
     expect([...store.keys()]).toEqual(["ways-aaaaaaaaaaaa", ...others, "ways-cccccccccccc"]);
   });
 
+  test("offline, a tile kept before the map data was updated is still shown", async () => {
+    const tile = (version: string, at = "14/8000/5700") =>
+      `https://tiles.openfreemap.org/planet/${version}/${at}.pbf`;
+    const kept = new Map([
+      ["ways-tiles-kept", new Map([[tile("20261213_080001_pt"), "kept tile"]])],
+      ["ways-tiles", new Map([[tile("20261213_080001_pt", "5/16/11"), "seen tile"]])],
+    ]);
+    const answer = (name: string, url: string) => {
+      const body = kept.get(name)?.get(url);
+      return body === undefined ? undefined : new Response(body);
+    };
+    const listeners: Record<string, (e: unknown) => void> = {};
+    new Function("self", "caches", "fetch", "location", serviceWorker([], "abc"))(
+      { addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] = fn) },
+      {
+        match: async (req: { url: string }, opts: { cacheName: string }) =>
+          answer(opts.cacheName, req.url),
+        open: async (name: string) => ({
+          keys: async () => [...(kept.get(name)?.keys() ?? [])].map((url) => ({ url })),
+          match: async (req: { url: string }) => answer(name, req.url),
+        }),
+      },
+      async () => {
+        throw new TypeError("offline");
+      },
+      { origin: "https://ways.maxgfr.fr" },
+    );
+    const load = async (url: string) => {
+      let answered: Promise<Response> | undefined;
+      listeners.fetch?.({
+        request: { url, method: "GET" },
+        respondWith: (r: Promise<Response>) => (answered = r),
+      });
+      return (await answered)?.text();
+    };
+    expect(await load(tile("20261213_080001_pt"))).toBe("kept tile");
+    expect(await load(tile("20261220_080001_pt"))).toBe("kept tile");
+    expect(await load(tile("20261220_080001_pt", "5/16/11"))).toBe("seen tile");
+    // One never seen, in any version, is still missing.
+    await expect(load(tile("20261220_080001_pt", "14/1/1"))).rejects.toThrow("offline");
+  });
+
   test("fonts are served from the site", () => {
     expect(fontsCss()).toContain('url("./fonts/');
     expect(fontsCss()).not.toContain("http");
