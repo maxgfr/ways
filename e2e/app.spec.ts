@@ -604,9 +604,16 @@ test("in local mode, the search offers to look addresses up online", async ({ pa
 test.describe("a browser set to German", () => {
   test.use({ locale: "de-DE" });
 
-  test("opens in German, and asks the search service in German", async ({ page }) => {
-    await page.addInitScript(() => localStorage.removeItem("ways:lang"));
+  test("opens in English, and in German once it is picked, search included", async ({ page }) => {
     await fakeServices(page);
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("opened")) localStorage.removeItem("ways:lang");
+      sessionStorage.setItem("opened", "1");
+    });
+    await page.goto("./#/settings");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await page.evaluate(() => localStorage.getItem("ways:lang"))).toBeNull();
+    await page.getByRole("button", { name: "Deutsch" }).click();
     const asked = page.waitForRequest((r) => r.url().startsWith("https://photon.komoot.io/api"));
     await page.goto("./");
     await expect(page.getByPlaceholder("Ort oder Haltestelle suchen")).toBeVisible();

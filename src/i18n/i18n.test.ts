@@ -1,14 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  detectLang,
-  formatDistance,
-  formatDuration,
-  LANGS,
-  lang,
-  minutesUntil,
-  plural,
-  t,
-} from "./index";
+import { formatDistance, formatDuration, LANGS, lang, minutesUntil, plural, t } from "./index";
 import de from "./locales/de.json";
 import en from "./locales/en.json";
 import fr from "./locales/fr.json";
@@ -79,12 +70,6 @@ describe("plural", () => {
 });
 
 describe("formats", () => {
-  test("detectLang takes the first language ways speaks", () => {
-    expect(detectLang(["it-IT", "de-AT", "fr", "en"])).toBe("de");
-    expect(detectLang(["es", "fr-CA"])).toBe("fr");
-    expect(detectLang(["ja", "es"])).toBe("en");
-  });
-
   test("distances", () => {
     expect(formatDistance(4)).toBe("10 m");
     expect(formatDistance(348)).toBe("350 m");

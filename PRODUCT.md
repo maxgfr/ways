@@ -40,7 +40,7 @@ No backend of its own: the page talks straight to community-run open services (T
 - Favourites and recent searches kept in the browser (IndexedDB). Map tiles cached for offline use.
 - Travel preferences remembered on the device: preferred mode (transit, bike, walk), flatter routes by bike, walking pace, step-free routes.
 - Settings: routing engine (auto, online, on device), custom service endpoints, optional personal API keys, language, theme.
-- English, French and German, through JSON translation catalogues; English is the source and the fallback.
+- English, French and German, through JSON translation catalogues; English is the source, the fallback and what the app opens in.
 - No server, no account, no analytics, no secret key in the code. Strict CSP. Everything is a static file.
 - Fair use of third-party services is a hard constraint: directions are requested on an explicit action, never while typing; requests are debounced, cancelled and cached.
 - Open source (MIT) and non-commercial, which the Transitous usage policy requires.

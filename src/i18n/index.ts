@@ -5,8 +5,8 @@
  * checks. A new language is a new bundle, written by a translation tool such
  * as ultrai18n, and one line in LANGS.
  *
- * `t()` reads the current language; the language follows the browser and a
- * choice made in the settings is remembered.
+ * `t()` reads the current language; the app opens in English and a choice
+ * made in the settings is remembered.
  */
 import { effect, signal } from "@preact/signals";
 import de from "./locales/de.json";
@@ -29,22 +29,12 @@ function isLang(v: unknown): v is Lang {
   return LANGS.some((x) => x.id === v);
 }
 
-/** The first of the browser's preferred languages that ways speaks, or English. */
-export function detectLang(preferred: readonly string[]): Lang {
-  for (const tag of preferred) {
-    const base = tag.toLowerCase().split(/[-_]/)[0];
-    if (isLang(base)) return base;
-  }
-  return "en";
-}
-
 function initial(): Lang {
   try {
     const saved = localStorage.getItem(KEY);
     if (isLang(saved)) return saved;
   } catch {}
-  if (typeof navigator === "undefined") return "en";
-  return detectLang(navigator.languages?.length ? navigator.languages : [navigator.language ?? ""]);
+  return "en";
 }
 
 export const lang = signal<Lang>(typeof window === "undefined" ? "en" : initial());
