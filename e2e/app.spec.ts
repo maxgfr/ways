@@ -368,7 +368,12 @@ test("the map frames the trip asked from a place, on a phone too", async ({ page
     .getByRole("region", { name: "Panel" })
     .getByRole("button", { name: "Directions" })
     .click();
-  await expect(page.locator(".itinerary").first()).toBeVisible();
+  // The app may have found the position when it opened, or still wait to be asked for it.
+  const mine = page.getByRole("button", { name: "Use my position" });
+  const trip = page.locator(".itinerary").first();
+  await expect(mine.or(trip)).toBeVisible();
+  if (await mine.isVisible()) await mine.click();
+  await expect(trip).toBeVisible();
   await page.waitForTimeout(900);
   expect(refused).toEqual([]);
 });
