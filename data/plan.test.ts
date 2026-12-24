@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { Router, StopsIndex, Timetable } from "minotor";
+import { Router, type Stop, StopsIndex, Timetable } from "minotor";
 import { lang } from "../src/i18n";
 import { decodeGraph, indexGraph } from "../src/local/graph";
 import { parseRegion, regionFor } from "../src/local/packs";
@@ -208,6 +208,38 @@ describe("planTransit", () => {
     expect(plan(stairs, req({ to: HOUSE, from: PLACES.plage, stepFree: true }), NOW)).toEqual([]);
     const ramp = plan(withHouse("footway"), req({ from: HOUSE, stepFree: true }), NOW);
     expect(ramp.length).toBeGreaterThan(0);
+  });
+
+  test("a change by stairs only is not offered to someone who asked for none, however short", () => {
+    const stop = (name: string) => data.stops.findStopsByName(name, 1)[0] as Stop;
+    // The tram leaves from below Mairie, 14 m away on the map.
+    const below = { ...stop("Mairie"), id: 9999, sourceStopId: "below", lat: 48.00013 } as Stop;
+    const planned = (highway: "steps" | "footway", stepFree: boolean) => {
+      const graph = buildGraph([
+        ...STREETS,
+        { type: "node", id: 30, lat: 48.00013, lon: PLACES.mairie.lng },
+        { type: "way", id: 31, nodes: [3, 30], tags: { highway } },
+      ]);
+      const ride = (from: Stop, to: Stop, departureTime: number, arrivalTime: number) => ({
+        from,
+        to,
+        route: { type: 4, name: "1" },
+        departureTime,
+        arrivalTime,
+      });
+      const legs = [
+        ride(stop("Gare"), stop("Mairie"), 481, 487),
+        { from: stop("Mairie"), to: below, type: 0 },
+        ride(below, stop("Plage"), 489, 497),
+      ];
+      const route = { legs, departureTime: () => 481, arrivalTime: () => 497 };
+      const router = { rangeRoute: () => ({ routes: () => [route] }) } as unknown as Router;
+      const town = { ...data, graph, index: indexGraph(graph), router: () => router };
+      return plan(town, req({ stepFree }), NOW).length;
+    };
+    expect(planned("steps", false)).toBe(1);
+    expect(planned("steps", true)).toBe(0);
+    expect(planned("footway", true)).toBe(1);
   });
 
   test("a day the region does not cover, or a place with no stop near, is no trip", () => {

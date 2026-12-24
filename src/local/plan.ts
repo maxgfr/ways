@@ -373,7 +373,8 @@ export function planTransit(data: RegionData, req: PlanRequest, now: number): It
   const change = (from: Stop, to: Stop): Walk | null | undefined => {
     const a = stopPoint(from);
     const b = stopPoint(to);
-    if (distance([a.lng, a.lat], [b.lng, b.lat]) < 20) return undefined;
+    // Someone who avoids stairs is told of those between two platforms, however close they are.
+    if (distance([a.lng, a.lat], [b.lng, b.lat]) < (req.stepFree ? 1 : 20)) return undefined;
     const key = `${from.id} ${to.id}`;
     let walk = changes.get(key);
     if (walk === undefined) {
