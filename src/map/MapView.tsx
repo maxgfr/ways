@@ -63,6 +63,8 @@ export function fitBox(box: [number, number, number, number]): void {
     ],
     {
       padding: { top: 110, bottom: bottom + 60, left: inset.left + 60, right: 80 },
+      // Not on top of the padding `showPoint` left on the map: on a phone, nothing fits in what remains.
+      absolutePadding: true,
       maxZoom: 16,
       duration: reducedMotion() ? 0 : 700,
     },

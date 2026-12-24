@@ -350,6 +350,29 @@ test("my position can start a trip", async ({ page, context }) => {
   await expect(page.getByPlaceholder("Choose a starting point")).toHaveValue("My position");
 });
 
+test("the map frames the trip asked from a place, on a phone too", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 48.1035, longitude: -1.6723 });
+  await fakeServices(page);
+  // The map says so on the console, and stays where it was.
+  const refused: string[] = [];
+  page.on("console", (m) => {
+    if (m.text().includes("cannot fit within canvas")) refused.push(m.text());
+  });
+  await page.goto("./");
+  await page.getByPlaceholder("Search a place or a stop").fill("parlement");
+  await page.getByRole("button", { name: /Parlement de Bretagne Place du Parlement/ }).click();
+  await expect(page.getByRole("heading", { name: "Parlement de Bretagne" })).toBeVisible();
+  await page.waitForTimeout(900); // The map moves to the place first.
+  await page
+    .getByRole("region", { name: "Panel" })
+    .getByRole("button", { name: "Directions" })
+    .click();
+  await expect(page.locator(".itinerary").first()).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(refused).toEqual([]);
+});
+
 test("from my position, another time or pace asks for another trip", async ({ page, context }) => {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 48.1035, longitude: -1.6723 });
