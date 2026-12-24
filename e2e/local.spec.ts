@@ -46,7 +46,9 @@ test("looking a place up downloads its area, which then works with no service", 
   await expect(first).toContainText("09:00 – 09:17");
   await expect(first).toContainText("1 change");
   await expect(first).toContainText("scheduled");
-  await expect(page.getByText("Computed on this device. Nothing was sent.")).toBeVisible();
+  await expect(
+    page.getByText("Computed on this device. The trip was sent to no service."),
+  ).toBeVisible();
 
   await first.click();
   const legs = page.locator(".legs > li");

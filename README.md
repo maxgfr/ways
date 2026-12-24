@@ -42,7 +42,7 @@ These services are run by volunteers and answer on a best-effort basis. Map data
 
 - **Auto** (default): the open services are asked first; when they do not answer and offline data covers the trip, it is computed on the device.
 - **Online**: Transitous for public transport, Valhalla for car, bike and foot. Live times where operators publish them, anywhere in the world.
-- **Local**: no service is called at all. Trips come from the offline data, on the timetable only (no live times). Search covers what you saved and the stops held offline. Only map tiles still load, unless you kept the area offline.
+- **Local**: no service is called at all. Trips come from the offline data, on the timetable only (no live times). Search covers what you saved and the stops held offline. Only map tiles still load, unless you kept the area offline, and, with automatic downloads on, the offline data of the areas you look up, from this site.
 
 ## Offline data
 

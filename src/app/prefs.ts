@@ -176,7 +176,7 @@ export function setTravel(patch: Partial<Travel>): void {
 
 /**
  * False in local mode: the user chose that no service be called. Only map tiles still load,
- * and those can be kept offline.
+ * and those can be kept offline, and the offline data of areas, from this site.
  */
 export function networkAllowed(): boolean {
   return engine.value !== "device";
