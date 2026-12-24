@@ -157,4 +157,20 @@ describe("startTrips", () => {
     expect(shown()).toBe("2");
     expect(asked[1]?.from).toMatchObject({ lat: 48.13 });
   });
+
+  test("moving before the first answer does not start over", async () => {
+    const { answer } = slowDevice();
+    userPosition.value = [-1.68, 48.14];
+    route.value = { name: "dir", from: null, to: b, mode: "walk", pick: null };
+    stop = startTrips();
+    for (const lat of [48.1401, 48.1402, 48.1403]) {
+      await settled();
+      userPosition.value = [-1.68, lat];
+    }
+    await settled();
+    expect(asked).toHaveLength(1);
+    answer[0]?.();
+    await settled();
+    expect(shown()).toBe("1");
+  });
 });

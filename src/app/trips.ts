@@ -151,8 +151,8 @@ export function startTrips(): () => void {
       r.name === "dir" && r.to ? requestKey(requestFrom(r.from ?? ME, r.to, r), eng, w) : "";
     const me = r.name === "dir" && !r.from ? userPosition.value : null;
     // Moving along the street must not ask for the same trip again: once a trip from
-    // "where I am" is shown, it stays until the user asks for another.
-    if (me && asked === last && trips.peek().status === "done") return;
+    // "where I am" is asked or shown, it stays until the user asks for another.
+    if (me && asked === last && (running || trips.peek().status === "done")) return;
     last = asked;
     refresh();
   });
